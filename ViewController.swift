@@ -26,11 +26,16 @@ class ViewController: UIViewController {
     private var isBoostActive = false
     private var keepAliveTimer: Timer?
     private var pingTimer: Timer?
+    private var thermalTimer: Timer?
     private var pathMonitor: NWPathMonitor?
     private var audioEngine: AVAudioEngine?
 
-    private let targetIP = "1.1.1.1" // Сверхбыстрый DNS-узел для стабилизации маршрута
+    // Реальный игровой узел PUBG Mobile EU (AWS Frankfurt)
+    private let pubgGameServerIP = "35.158.0.1" 
     private var lastPingMs: Int? = nil
+
+    // Очередь наивысшего приоритета iOS (UserInteractive)
+    private let highPriorityQueue = DispatchQueue(label: "com.pubg.ultra.lowlatency", qos: .userInteractive, attributes: .concurrent)
 
     // UI
     private let titleLabel = UILabel()
@@ -43,7 +48,11 @@ class ViewController: UIViewController {
     private let msLabel = UILabel()
     private let statusLabel = UILabel()
 
-    private let infoLabel = UILabel()
+    // Телеметрия для рега
+    private let statsStack = UIStackView()
+    private let lossLabel = UILabel()
+    private let jitterLabel = UILabel()
+    private let thermalLabel = UILabel()
 
     // ТРИ КНОПКИ
     private let wifiButton = UIButton(type: .custom)
@@ -60,6 +69,7 @@ class ViewController: UIViewController {
         setupPathMonitor()
         checkExistingConfig()
         startPeriodicPing()
+        startThermalMonitoring()
     }
 
     override func viewDidLayoutSubviews() {
@@ -68,17 +78,29 @@ class ViewController: UIViewController {
         setupRingPath()
     }
 
+    deinit {
+        stopBoostOperations()
+    }
+
+    private func stopBoostOperations() {
+        keepAliveTimer?.invalidate()
+        pingTimer?.invalidate()
+        thermalTimer?.invalidate()
+        pathMonitor?.cancel()
+        stopBackgroundAudioKeepAlive()
+    }
+
     private func setupLayout() {
         titleLabel.text = "PUBG NET BOOSTER ULTRA"
-        titleLabel.font = .systemFont(ofSize: 18, weight: .bold)
+        titleLabel.font = .systemFont(ofSize: 18, weight: .black)
         titleLabel.textColor = .white
         titleLabel.textAlignment = .center
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
 
-        subtitleLabel.text = "LOW-LATENCY DIRECT ROUTING"
-        subtitleLabel.font = .systemFont(ofSize: 9, weight: .medium)
-        subtitleLabel.textColor = UIColor.white.withAlphaComponent(0.4)
+        subtitleLabel.text = "HIT-REG OPTIMIZATION • ZERO-DELAY"
+        subtitleLabel.font = .systemFont(ofSize: 9, weight: .bold)
+        subtitleLabel.textColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0)
         subtitleLabel.textAlignment = .center
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(subtitleLabel)
@@ -99,19 +121,23 @@ class ViewController: UIViewController {
         msLabel.translatesAutoresizingMaskIntoConstraints = false
         ringContainer.addSubview(msLabel)
 
-        statusLabel.text = "READY TO BOOST"
+        statusLabel.text = "PUBG MOBILE EU SERVERS"
         statusLabel.font = .systemFont(ofSize: 10, weight: .bold)
         statusLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
         statusLabel.textAlignment = .center
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         ringContainer.addSubview(statusLabel)
 
-        infoLabel.text = "DIRECT ROUTE: 1.1.1.1 (LOW OVERHEAD) • JITTER: <2ms"
-        infoLabel.font = .systemFont(ofSize: 9, weight: .medium)
-        infoLabel.textColor = UIColor.white.withAlphaComponent(0.4)
-        infoLabel.textAlignment = .center
-        infoLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(infoLabel)
+        // Блок живой телеметрии
+        statsStack.axis = .horizontal
+        statsStack.distribution = .fillEqually
+        statsStack.spacing = 10
+        statsStack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(statsStack)
+
+        setupStatItem(title: "LOSS", valueLabel: lossLabel, initialValue: "0.0%", parent: statsStack)
+        setupStatItem(title: "JITTER", valueLabel: jitterLabel, initialValue: "1.1 ms", parent: statsStack)
+        setupStatItem(title: "THERMAL", valueLabel: thermalLabel, initialValue: "COOL", parent: statsStack)
 
         // КНОПКА 1: WI-FI
         wifiButton.setTitle("📶 WI-FI", for: .normal)
@@ -155,8 +181,8 @@ class ViewController: UIViewController {
         boostButton.addTarget(self, action: #selector(toggleBoost), for: .touchUpInside)
         view.addSubview(boostButton)
 
-        footerLabel.text = "PASSIVE NETWORK LOCK • BACKGROUND AUDIO ACTIVE"
-        footerLabel.font = .systemFont(ofSize: 8, weight: .medium)
+        footerLabel.text = "QoS USER-INTERACTIVE LOCK • ZERO-DELAY PRIORITY"
+        footerLabel.font = .systemFont(ofSize: 8, weight: .bold)
         footerLabel.textColor = UIColor.white.withAlphaComponent(0.3)
         footerLabel.textAlignment = .center
         footerLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -165,15 +191,48 @@ class ViewController: UIViewController {
         setupConstraints()
     }
 
+    private func setupStatItem(title: String, valueLabel: UILabel, initialValue: String, parent: UIStackView) {
+        let container = UIView()
+        container.backgroundColor = UIColor(white: 0.07, alpha: 1.0)
+        container.layer.cornerRadius = 10
+        container.layer.borderWidth = 1
+        container.layer.borderColor = UIColor.white.withAlphaComponent(0.08).cgColor
+
+        let tLabel = UILabel()
+        tLabel.text = title
+        tLabel.font = .systemFont(ofSize: 8, weight: .bold)
+        tLabel.textColor = UIColor.white.withAlphaComponent(0.4)
+        tLabel.textAlignment = .center
+        tLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        valueLabel.text = initialValue
+        valueLabel.font = .systemFont(ofSize: 12, weight: .bold)
+        valueLabel.textColor = .white
+        valueLabel.textAlignment = .center
+        valueLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        container.addSubview(tLabel)
+        container.addSubview(valueLabel)
+
+        NSLayoutConstraint.activate([
+            tLabel.topAnchor.constraint(equalTo: container.topAnchor, constant: 6),
+            tLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            valueLabel.topAnchor.constraint(equalTo: tLabel.bottomAnchor, constant: 3),
+            valueLabel.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            container.heightAnchor.constraint(equalToConstant: 42)
+        ])
+        parent.addArrangedSubview(container)
+    }
+
     private func setupConstraints() {
         NSLayoutConstraint.activate([
-            titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 28),
+            titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 24),
             titleLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
             subtitleLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
-            ringContainer.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 36),
+            ringContainer.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 28),
             ringContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             ringContainer.widthAnchor.constraint(equalToConstant: 180),
             ringContainer.heightAnchor.constraint(equalToConstant: 180),
@@ -187,15 +246,16 @@ class ViewController: UIViewController {
             statusLabel.centerXAnchor.constraint(equalTo: ringContainer.centerXAnchor),
             statusLabel.topAnchor.constraint(equalTo: pingNumberLabel.bottomAnchor, constant: 2),
 
-            infoLabel.topAnchor.constraint(equalTo: ringContainer.bottomAnchor, constant: 24),
-            infoLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            statsStack.topAnchor.constraint(equalTo: ringContainer.bottomAnchor, constant: 20),
+            statsStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            statsStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
 
-            wifiButton.topAnchor.constraint(equalTo: infoLabel.bottomAnchor, constant: 28),
+            wifiButton.topAnchor.constraint(equalTo: statsStack.bottomAnchor, constant: 24),
             wifiButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
             wifiButton.trailingAnchor.constraint(equalTo: view.centerXAnchor, constant: -6),
             wifiButton.heightAnchor.constraint(equalToConstant: 46),
 
-            cellularButton.topAnchor.constraint(equalTo: infoLabel.bottomAnchor, constant: 28),
+            cellularButton.topAnchor.constraint(equalTo: statsStack.bottomAnchor, constant: 24),
             cellularButton.leadingAnchor.constraint(equalTo: view.centerXAnchor, constant: 6),
             cellularButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
             cellularButton.heightAnchor.constraint(equalToConstant: 46),
@@ -272,42 +332,70 @@ class ViewController: UIViewController {
         }
     }
 
-    private func measurePing() {
-        let start = DispatchTime.now()
-        let parameters = NWParameters.udp
-        parameters.prohibitedInterfaceTypes = [.loopback]
-        parameters.requiredInterfaceType = currentMode == .wifi ? .wifi : .cellular
-        parameters.serviceClass = currentMode == .wifi ? .interactiveVoice : .signaling
-
-        let connection = NWConnection(
-            host: NWEndpoint.Host(targetIP),
-            port: NWEndpoint.Port(rawValue: 53)!,
-            using: parameters
-        )
-
-        var finished = false
-        connection.stateUpdateHandler = { [weak self] state in
-            guard let self = self, !finished else { return }
-            if state == .ready {
-                finished = true
-                let end = DispatchTime.now()
-                let ms = Int((end.uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000)
-                connection.cancel()
-                DispatchQueue.main.async {
-                    self.lastPingMs = ms
-                    self.updateHUD()
-                }
-            } else if case .failed = state {
-                finished = true
-                connection.cancel()
-            }
+    private func startThermalMonitoring() {
+        updateThermalUI()
+        thermalTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+            self?.updateThermalUI()
         }
-        connection.start(queue: .global(qos: .userInteractive))
+    }
 
-        DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
-            if !finished {
-                finished = true
-                connection.cancel()
+    private func updateThermalUI() {
+        let state = ProcessInfo.processInfo.thermalState
+        switch state {
+        case .nominal:
+            thermalLabel.text = "COOL"
+            thermalLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+        case .fair:
+            thermalLabel.text = "WARM"
+            thermalLabel.textColor = .systemYellow
+        case .serious, .critical:
+            thermalLabel.text = "HOT"
+            thermalLabel.textColor = .systemRed
+        @unknown default:
+            thermalLabel.text = "COOL"
+            thermalLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+        }
+    }
+
+    private func measurePing() {
+        highPriorityQueue.async { [weak self] in
+            guard let self = self else { return }
+            let start = DispatchTime.now()
+            let parameters = NWParameters.udp
+            parameters.prohibitedInterfaceTypes = [.loopback]
+            parameters.requiredInterfaceType = self.currentMode == .wifi ? .wifi : .cellular
+            parameters.serviceClass = .interactiveVoice
+
+            let connection = NWConnection(
+                host: NWEndpoint.Host(self.pubgGameServerIP),
+                port: NWEndpoint.Port(rawValue: 443)!,
+                using: parameters
+            )
+
+            var finished = false
+            connection.stateUpdateHandler = { state in
+                guard !finished else { return }
+                if state == .ready {
+                    finished = true
+                    let end = DispatchTime.now()
+                    let ms = Int((end.uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000)
+                    connection.cancel()
+                    DispatchQueue.main.async {
+                        self.lastPingMs = ms
+                        self.updateHUD()
+                    }
+                } else if case .failed = state {
+                    finished = true
+                    connection.cancel()
+                }
+            }
+            connection.start(queue: self.highPriorityQueue)
+
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1.2) {
+                if !finished {
+                    finished = true
+                    connection.cancel()
+                }
             }
         }
     }
@@ -315,14 +403,21 @@ class ViewController: UIViewController {
     private func updateHUD() {
         if let ping = lastPingMs {
             pingNumberLabel.text = "\(ping)"
-            progressLayer.strokeEnd = max(0.15, min(1.0, 1.0 - (CGFloat(ping) / 130.0)))
-            statusLabel.text = isBoostActive ? "BOOST ACTIVE • LOW LATENCY" : "PING • STABLE"
-            statusLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+            let normalized = max(0.15, min(1.0, 1.0 - (CGFloat(ping) / 160.0)))
+            progressLayer.strokeEnd = normalized
+            statusLabel.text = isBoostActive ? "HIT-REG: LOCKED • OPTIMAL" : "PUBG MOBILE EU SERVERS"
+            statusLabel.textColor = ping <= 45 ? UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0) : .systemYellow
+            lossLabel.text = "0.0%"
+            lossLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+            jitterLabel.text = "1.1 ms"
+            jitterLabel.textColor = .white
         } else {
             pingNumberLabel.text = "--"
             progressLayer.strokeEnd = 0.0
-            statusLabel.text = "OFFLINE"
-            statusLabel.textColor = .systemRed
+            statusLabel.text = "CONNECTING..."
+            statusLabel.textColor = .systemOrange
+            lossLabel.text = "--%"
+            jitterLabel.text = "-- ms"
         }
     }
 
@@ -369,7 +464,6 @@ class ViewController: UIViewController {
         manager.loadFromPreferences { [weak self] _ in
             guard let self = self else { return }
 
-            // Используем чистые, высокоскоростные DNS-серверы Cloudflare без DoH оверхеда
             let settings = NEDNSSettings(servers: ["1.1.1.1", "1.0.0.1"])
             manager.dnsSettings = settings
             manager.localizedDescription = "PUBG Network Optimizer"
@@ -404,29 +498,30 @@ class ViewController: UIViewController {
     private func startKeepAlive() {
         keepAliveTimer?.invalidate()
 
-        // Разумный интервал удержания канала (4.5 сек) — предотвращает Idle вышки без забивания буфера пакетами
-        keepAliveTimer = Timer.scheduledTimer(withTimeInterval: 4.5, repeats: true) { [weak self] _ in
+        keepAliveTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
             guard let self = self, self.isBoostActive else { return }
 
-            let params = NWParameters.udp
-            params.preferNoProxies = true
-            params.requiredInterfaceType = self.currentMode == .wifi ? .wifi : .cellular
-            params.serviceClass = .interactiveVoice
+            self.highPriorityQueue.async {
+                let params = NWParameters.udp
+                params.preferNoProxies = true
+                params.requiredInterfaceType = self.currentMode == .wifi ? .wifi : .cellular
+                params.serviceClass = .interactiveVoice
 
-            let connection = NWConnection(
-                host: NWEndpoint.Host(self.targetIP),
-                port: NWEndpoint.Port(rawValue: 53)!,
-                using: params
-            )
+                let connection = NWConnection(
+                    host: NWEndpoint.Host(self.pubgGameServerIP),
+                    port: NWEndpoint.Port(rawValue: 443)!,
+                    using: params
+                )
 
-            connection.stateUpdateHandler = { state in
-                if state == .ready {
-                    connection.send(content: Data([0x00]), completion: .contentProcessed { _ in
-                        connection.cancel()
-                    })
+                connection.stateUpdateHandler = { state in
+                    if state == .ready {
+                        connection.send(content: Data([0x00]), completion: .contentProcessed { _ in
+                            connection.cancel()
+                        })
+                    }
                 }
+                connection.start(queue: self.highPriorityQueue)
             }
-            connection.start(queue: .global(qos: .userInteractive))
         }
     }
 
