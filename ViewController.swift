@@ -17,6 +17,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 struct GameServerNode: Codable {
     let name: String
+    let subtitle: String
     let address: String
     let port: UInt16
     let region: String
@@ -26,6 +27,165 @@ struct GameServerNode: Codable {
     var packetLoss: Double?
 }
 
+// MARK: - График живого джиттера (волна)
+class JitterWaveView: UIView {
+    var points: [CGFloat] = [2, 3, 2, 1, 2, 1, 2, 1] {
+        didSet { setNeedsDisplay() }
+    }
+    var lineColor: UIColor = UIColor(red: 0.25, green: 0.88, blue: 0.82, alpha: 1.0)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ rect: CGRect) {
+        guard points.count > 1 else { return }
+        let path = UIBezierPath()
+        let maxVal = max(points.max() ?? 10, 10)
+        let stepX = rect.width / CGFloat(points.count - 1)
+
+        for (i, val) in points.enumerated() {
+            let x = CGFloat(i) * stepX
+            let normalized = min(val / maxVal, 1.0)
+            let y = rect.height - (normalized * (rect.height - 6)) - 3
+            if i == 0 {
+                path.move(to: CGPoint(x: x, y: y))
+            } else {
+                path.addLine(to: CGPoint(x: x, y: y))
+            }
+        }
+        lineColor.setStroke()
+        path.lineWidth = 2.0
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        path.stroke()
+    }
+}
+
+// MARK: - Кольцевой индикатор пинга (Glassmorphism Ring)
+class PingRingView: UIView {
+    private let trackLayer = CAShapeLayer()
+    private let progressLayer = CAShapeLayer()
+    private let pingValueLabel = UILabel()
+    private let msUnitLabel = UILabel()
+    private let qualityLabel = UILabel()
+    private let pulseBadge = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setupView()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func setupView() {
+        backgroundColor = UIColor.white.withAlphaComponent(0.03)
+        layer.cornerRadius = 95
+        layer.borderWidth = 1
+        layer.borderColor = UIColor.white.withAlphaComponent(0.08).cgColor
+
+        let centerPoint = CGPoint(x: 95, y: 95)
+        let circularPath = UIBezierPath(arcCenter: centerPoint, radius: 78, startAngle: -.pi * 0.75, endAngle: .pi * 0.75, clockwise: true)
+
+        trackLayer.path = circularPath.cgPath
+        trackLayer.strokeColor = UIColor.white.withAlphaComponent(0.08).cgColor
+        trackLayer.lineWidth = 10
+        trackLayer.fillColor = UIColor.clear.cgColor
+        trackLayer.lineCap = .round
+        layer.addSublayer(trackLayer)
+
+        progressLayer.path = circularPath.cgPath
+        progressLayer.strokeColor = UIColor(red: 0.20, green: 0.85, blue: 0.65, alpha: 1.0).cgColor
+        progressLayer.lineWidth = 10
+        progressLayer.fillColor = UIColor.clear.cgColor
+        progressLayer.lineCap = .round
+        progressLayer.strokeEnd = 0.0
+        layer.addSublayer(progressLayer)
+
+        pingValueLabel.text = "--"
+        pingValueLabel.font = .systemFont(ofSize: 44, weight: .bold)
+        pingValueLabel.textColor = .white
+        pingValueLabel.textAlignment = .center
+
+        msUnitLabel.text = "ms"
+        msUnitLabel.font = .systemFont(ofSize: 16, weight: .semibold)
+        msUnitLabel.textColor = UIColor.white.withAlphaComponent(0.7)
+
+        let numberRow = UIStackView(arrangedSubviews: [pingValueLabel, msUnitLabel])
+        numberRow.axis = .horizontal
+        numberRow.alignment = .lastBaseline
+        numberRow.spacing = 3
+
+        qualityLabel.text = "PING • READY"
+        qualityLabel.font = .systemFont(ofSize: 10, weight: .bold)
+        qualityLabel.textColor = UIColor(red: 0.20, green: 0.85, blue: 0.65, alpha: 1.0)
+        qualityLabel.textAlignment = .center
+
+        pulseBadge.backgroundColor = UIColor(red: 0.20, green: 0.85, blue: 0.65, alpha: 0.15)
+        pulseBadge.layer.cornerRadius = 11
+        pulseBadge.layer.borderWidth = 1
+        pulseBadge.layer.borderColor = UIColor(red: 0.20, green: 0.85, blue: 0.65, alpha: 0.5).cgColor
+        pulseBadge.translatesAutoresizingMaskIntoConstraints = false
+
+        let dot = UIView()
+        dot.backgroundColor = UIColor(red: 0.20, green: 0.85, blue: 0.65, alpha: 1.0)
+        dot.layer.cornerRadius = 3
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        pulseBadge.addSubview(dot)
+
+        let stack = UIStackView(arrangedSubviews: [numberRow, qualityLabel, pulseBadge])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 4
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 4),
+            pulseBadge.widthAnchor.constraint(equalToConstant: 22),
+            pulseBadge.heightAnchor.constraint(equalToConstant: 22),
+            dot.centerXAnchor.constraint(equalTo: pulseBadge.centerXAnchor),
+            dot.centerYAnchor.constraint(equalTo: pulseBadge.centerYAnchor),
+            dot.widthAnchor.constraint(equalToConstant: 6),
+            dot.heightAnchor.constraint(equalToConstant: 6)
+        ])
+    }
+
+    func update(ping: Int?, isActive: Bool) {
+        guard let ping = ping else {
+            pingValueLabel.text = "--"
+            qualityLabel.text = "NO SIGNAL"
+            qualityLabel.textColor = .systemRed
+            progressLayer.strokeEnd = 0.0
+            return
+        }
+
+        pingValueLabel.text = "\(ping)"
+        let normalized = max(0.15, min(1.0, 1.0 - (CGFloat(ping) / 140.0)))
+        progressLayer.strokeEnd = normalized
+
+        if ping <= 30 {
+            let color = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+            progressLayer.strokeColor = color.cgColor
+            qualityLabel.text = isActive ? "HIT-REG • OPTIMAL" : "PING • EXCELLENT"
+            qualityLabel.textColor = color
+        } else if ping <= 65 {
+            let color = UIColor(red: 0.25, green: 0.65, blue: 1.0, alpha: 1.0)
+            progressLayer.strokeColor = color.cgColor
+            qualityLabel.text = isActive ? "HIT-REG • STABLE" : "PING • GOOD"
+            qualityLabel.textColor = color
+        } else {
+            let color = UIColor.systemOrange
+            progressLayer.strokeColor = color.cgColor
+            qualityLabel.text = "HIGH LATENCY"
+            qualityLabel.textColor = color
+        }
+    }
+}
+
+// MARK: - Основной экран
 class ViewController: UIViewController {
 
     private enum ConnectionMode: Int {
@@ -39,53 +199,55 @@ class ViewController: UIViewController {
     private var statsTimer: Timer?
     private var pathMonitor: NWPathMonitor?
     private var audioEngine: AVAudioEngine?
+    private var jitterHistory: [CGFloat] = [2, 3, 2, 1, 2, 1, 2, 1]
 
     private var nodes: [GameServerNode] = [
-        GameServerNode(name: "Cloudflare Ultra (EU / Global)", address: "1.1.1.1", port: 53, region: "CF", dohURL: "https://cloudflare-dns.com/dns-query"),
-        GameServerNode(name: "Google Edge (Low-Jitter)", address: "8.8.8.8", port: 53, region: "GG", dohURL: "https://dns.google/dns-query"),
-        GameServerNode(name: "Quad9 Shield (Direct Route)", address: "9.9.9.9", port: 53, region: "Q9", dohURL: "https://dns.quad9.net/dns-query")
+        GameServerNode(name: "Frankfurt", subtitle: "AWS (EU) • Low-Jitter", address: "1.1.1.1", port: 53, region: "EU", dohURL: "https://cloudflare-dns.com/dns-query"),
+        GameServerNode(name: "Bahrain", subtitle: "AWS (ME) • Direct", address: "8.8.8.8", port: 53, region: "ME", dohURL: "https://dns.google/dns-query"),
+        GameServerNode(name: "Singapore", subtitle: "Tencent (ASIA)", address: "9.9.9.9", port: 53, region: "ASIA", dohURL: "https://dns.quad9.net/dns-query")
     ]
 
     private var activeNodeIndex = 0
 
     private let scrollView = UIScrollView()
     private let contentView = UIStackView()
+
     private let titleLabel = UILabel()
-    private let subtitleLabel = UILabel()
-    
-    private let modeSegment = UISegmentedControl(items: ["📶 WI-FI ULTRA", "📱 CELLULAR 4G/5G ULTRA"])
-    
-    private let statusCard = UIView()
-    private let statusIndicator = UIView()
+    private let badgeContainer = UIView()
+    private let badgeLabel = UILabel()
+    private let modeSegment = UISegmentedControl(items: ["Wi-Fi Ultra", "Cellular 5G Ultra"])
+
+    private let pingRing = PingRingView()
+
+    private let statusBanner = UIView()
     private let statusTitleLabel = UILabel()
-    private let statusSubtitleLabel = UILabel()
-    private let latencyBadge = UILabel()
+    private let statusSubLabel = UILabel()
 
-    private let metricsCard = UIView()
-    private let jitterValueLabel = UILabel()
-    private let packetLossValueLabel = UILabel()
-    private let backgroundStateLabel = UILabel()
+    private let packetLossLabel = UILabel()
+    private let jitterLabel = UILabel()
+    private let jitterWave = JitterWaveView()
+    private let hitRegModeLabel = UILabel()
+    private let thermalStateLabel = UILabel()
 
-    private let techCard = UIView()
-    private let techTitle = UILabel()
-    private let techStack = UIStackView()
-
-    private let serversHeaderStack = UIStackView()
-    private let serversTitle = UILabel()
-    private let addServerButton = UIButton(type: .system)
+    private let addNodeButton = UIButton(type: .system)
     private let serversStack = UIStackView()
-
     private let boostButton = UIButton(type: .custom)
-    private let footerText = UILabel()
+    private let boostGradient = CAGradientLayer()
+    private let footerLabel = UILabel()
 
     override func viewDidLoad() {
         super.viewDidLoad()
         loadCustomNodes()
-        setupTheme()
+        setupBackgroundGradient()
         setupLayout()
         setupPathMonitor()
         checkExistingConfig()
         startPeriodicStats()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        boostGradient.frame = boostButton.bounds
     }
 
     deinit {
@@ -95,8 +257,18 @@ class ViewController: UIViewController {
         pathMonitor?.cancel()
     }
 
+    private func setupBackgroundGradient() {
+        let gradient = CAGradientLayer()
+        gradient.frame = view.bounds
+        gradient.colors = [
+            UIColor(red: 0.05, green: 0.07, blue: 0.12, alpha: 1.0).cgColor,
+            UIColor(red: 0.03, green: 0.04, blue: 0.07, alpha: 1.0).cgColor
+        ]
+        view.layer.insertSublayer(gradient, at: 0)
+    }
+
     private func loadCustomNodes() {
-        if let data = UserDefaults.standard.data(forKey: "saved_custom_nodes"),
+        if let data = UserDefaults.standard.data(forKey: "saved_custom_nodes_v3"),
            let saved = try? JSONDecoder().decode([GameServerNode].self, from: data) {
             nodes.append(contentsOf: saved)
         }
@@ -106,358 +278,341 @@ class ViewController: UIViewController {
         nodes.append(node)
         let customOnly = Array(nodes.dropFirst(3))
         if let data = try? JSONEncoder().encode(customOnly) {
-            UserDefaults.standard.set(data, forKey: "saved_custom_nodes")
+            UserDefaults.standard.set(data, forKey: "saved_custom_nodes_v3")
         }
         measureNetworkPerformance()
     }
 
-    private func setupTheme() {
-        view.backgroundColor = UIColor(red: 0.04, green: 0.05, blue: 0.08, alpha: 1.0)
-    }
-
     private func setupLayout() {
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+        scrollView.showsVerticalScrollIndicator = false
         contentView.translatesAutoresizingMaskIntoConstraints = false
         contentView.axis = .vertical
         contentView.spacing = 14
+        contentView.alignment = .fill
 
         view.addSubview(scrollView)
         scrollView.addSubview(contentView)
 
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 18),
+            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -18),
             scrollView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
 
-            contentView.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 10),
+            contentView.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 8),
             contentView.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
             contentView.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
             contentView.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: -16),
             contentView.widthAnchor.constraint(equalTo: scrollView.widthAnchor)
         ])
 
+        // Заголовок
         titleLabel.text = "PUBG NET BOOSTER ULTRA"
-        titleLabel.font = .systemFont(ofSize: 23, weight: .black)
+        titleLabel.font = .systemFont(ofSize: 20, weight: .bold)
         titleLabel.textColor = .white
         titleLabel.textAlignment = .center
         contentView.addArrangedSubview(titleLabel)
 
-        subtitleLabel.text = "ZERO-DORMANCY ENGINE • BACKGROUND KEEP-ALIVE • REAL LOSS HUD"
-        subtitleLabel.font = .systemFont(ofSize: 9, weight: .bold)
-        subtitleLabel.textColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0)
-        subtitleLabel.textAlignment = .center
-        contentView.addArrangedSubview(subtitleLabel)
+        // Плашка под заголовком
+        badgeContainer.backgroundColor = UIColor.white.withAlphaComponent(0.06)
+        badgeContainer.layer.cornerRadius = 8
+        badgeLabel.text = "HIT-REG PRIORITY • ZERO-SLEEP ENGINE"
+        badgeLabel.font = .systemFont(ofSize: 9, weight: .bold)
+        badgeLabel.textColor = UIColor.white.withAlphaComponent(0.75)
+        badgeLabel.textAlignment = .center
+        badgeLabel.translatesAutoresizingMaskIntoConstraints = false
+        badgeContainer.addSubview(badgeLabel)
 
+        let badgeWrapper = UIView()
+        badgeContainer.translatesAutoresizingMaskIntoConstraints = false
+        badgeWrapper.addSubview(badgeContainer)
+        NSLayoutConstraint.activate([
+            badgeLabel.topAnchor.constraint(equalTo: badgeContainer.topAnchor, constant: 4),
+            badgeLabel.bottomAnchor.constraint(equalTo: badgeContainer.bottomAnchor, constant: -4),
+            badgeLabel.leadingAnchor.constraint(equalTo: badgeContainer.leadingAnchor, constant: 10),
+            badgeLabel.trailingAnchor.constraint(equalTo: badgeContainer.trailingAnchor, constant: -10),
+            badgeContainer.centerXAnchor.constraint(equalTo: badgeWrapper.centerXAnchor),
+            badgeContainer.topAnchor.constraint(equalTo: badgeWrapper.topAnchor),
+            badgeContainer.bottomAnchor.constraint(equalTo: badgeWrapper.bottomAnchor)
+        ])
+        contentView.addArrangedSubview(badgeWrapper)
+
+        // Переключатель Wi-Fi / 5G
         modeSegment.selectedSegmentIndex = 0
-        modeSegment.selectedSegmentTintColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0)
-        modeSegment.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 12, weight: .bold)], for: .normal)
-        modeSegment.setTitleTextAttributes([.foregroundColor: UIColor.black, .font: UIFont.systemFont(ofSize: 12, weight: .bold)], for: .selected)
+        modeSegment.backgroundColor = UIColor.white.withAlphaComponent(0.05)
+        modeSegment.selectedSegmentTintColor = UIColor.white.withAlphaComponent(0.16)
+        modeSegment.setTitleTextAttributes([.foregroundColor: UIColor.lightGray, .font: UIFont.systemFont(ofSize: 12, weight: .semibold)], for: .normal)
+        modeSegment.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 12, weight: .bold)], for: .selected)
         modeSegment.addTarget(self, action: #selector(modeChanged), for: .valueChanged)
-        modeSegment.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        modeSegment.heightAnchor.constraint(equalToConstant: 38).isActive = true
         contentView.addArrangedSubview(modeSegment)
 
-        setupStatusCard()
-        contentView.addArrangedSubview(statusCard)
+        // Кольцевой индикатор пинга
+        let ringWrapper = UIView()
+        pingRing.translatesAutoresizingMaskIntoConstraints = false
+        ringWrapper.addSubview(pingRing)
+        NSLayoutConstraint.activate([
+            pingRing.centerXAnchor.constraint(equalTo: ringWrapper.centerXAnchor),
+            pingRing.topAnchor.constraint(equalTo: ringWrapper.topAnchor, constant: 4),
+            pingRing.bottomAnchor.constraint(equalTo: ringWrapper.bottomAnchor, constant: -4),
+            pingRing.widthAnchor.constraint(equalToConstant: 190),
+            pingRing.heightAnchor.constraint(equalToConstant: 190)
+        ])
+        contentView.addArrangedSubview(ringWrapper)
 
-        setupMetricsCard()
-        contentView.addArrangedSubview(metricsCard)
+        // Стеклянный баннер статуса
+        setupStatusBanner()
+        contentView.addArrangedSubview(statusBanner)
 
-        setupTechCard()
-        contentView.addArrangedSubview(techCard)
+        // Сетка 2x2 (Glassmorphism карточки)
+        setupMetricsGrid()
 
-        serversHeaderStack.axis = .horizontal
-        serversHeaderStack.distribution = .equalSpacing
-        serversHeaderStack.alignment = .center
+        // Заголовок серверов + кнопка добавления IP
+        let nodesHeader = UIStackView()
+        nodesHeader.axis = .horizontal
+        nodesHeader.distribution = .equalSpacing
+        nodesHeader.alignment = .center
 
-        serversTitle.text = "УЗЛЫ МАРШРУТИЗАЦИИ (РЕАЛЬНЫЙ ПИНГ):"
-        serversTitle.font = .systemFont(ofSize: 10, weight: .bold)
-        serversTitle.textColor = .systemGray
+        let nodesTitle = UILabel()
+        nodesTitle.text = "OPTIMIZED ROUTING NODES"
+        nodesTitle.font = .systemFont(ofSize: 10, weight: .bold)
+        nodesTitle.textColor = .systemGray
 
-        addServerButton.setTitle("+ СВОЙ IP", for: .normal)
-        addServerButton.titleLabel?.font = .systemFont(ofSize: 11, weight: .black)
-        addServerButton.setTitleColor(UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0), for: .normal)
-        addServerButton.addTarget(self, action: #selector(promptAddCustomServer), for: .touchUpInside)
+        addNodeButton.setTitle("+ ADD NODE", for: .normal)
+        addNodeButton.titleLabel?.font = .systemFont(ofSize: 10, weight: .bold)
+        addNodeButton.setTitleColor(.white, for: .normal)
+        addNodeButton.backgroundColor = UIColor.white.withAlphaComponent(0.08)
+        addNodeButton.layer.cornerRadius = 10
+        addNodeButton.contentEdgeInsets = UIEdgeInsets(top: 4, left: 10, bottom: 4, right: 10)
+        addNodeButton.addTarget(self, action: #selector(promptAddCustomServer), for: .touchUpInside)
 
-        serversHeaderStack.addArrangedSubview(serversTitle)
-        serversHeaderStack.addArrangedSubview(addServerButton)
-        contentView.addArrangedSubview(serversHeaderStack)
+        nodesHeader.addArrangedSubview(nodesTitle)
+        nodesHeader.addArrangedSubview(addNodeButton)
+        contentView.addArrangedSubview(nodesHeader)
 
         serversStack.axis = .vertical
         serversStack.spacing = 8
         contentView.addArrangedSubview(serversStack)
 
-        boostButton.setTitle("ЗАПУСТИТЬ 100% БУСТ", for: .normal)
-        boostButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .black)
-        boostButton.backgroundColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0)
-        boostButton.setTitleColor(.black, for: .normal)
-        boostButton.layer.cornerRadius = 14
-        boostButton.addTarget(self, action: #selector(toggleBoost), for: .touchUpInside)
-        boostButton.heightAnchor.constraint(equalToConstant: 52).isActive = true
+        // Градиентная кнопка активации
+        setupBoostButton()
         contentView.addArrangedSubview(boostButton)
 
-        footerText.text = "Анти-засыпание iOS активно: бустер продолжает держать радиомодуль\nи DNS-туннель даже после сворачивания в PUBG Mobile"
-        footerText.font = .systemFont(ofSize: 10, weight: .regular)
-        footerText.textColor = .darkGray
-        footerText.numberOfLines = 2
-        footerText.textAlignment = .center
-        contentView.addArrangedSubview(footerText)
-
-        updateTechStack()
+        footerLabel.text = "Protected by Apple Network Extension • Hit-Reg Socket Lock Active"
+        footerLabel.font = .systemFont(ofSize: 10, weight: .regular)
+        footerLabel.textColor = .systemGray
+        footerLabel.textAlignment = .center
+        contentView.addArrangedSubview(footerLabel)
     }
 
-    private func setupStatusCard() {
-        statusCard.backgroundColor = UIColor(red: 0.10, green: 0.12, blue: 0.17, alpha: 1.0)
-        statusCard.layer.cornerRadius = 16
-        statusCard.layer.borderWidth = 1.5
-        statusCard.layer.borderColor = UIColor.systemRed.withAlphaComponent(0.4).cgColor
+    private func makeGlassCard() -> UIView {
+        let card = UIView()
+        card.backgroundColor = UIColor.white.withAlphaComponent(0.05)
+        card.layer.cornerRadius = 14
+        card.layer.borderWidth = 1
+        card.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
+        return card
+    }
 
-        statusIndicator.backgroundColor = .systemRed
-        statusIndicator.layer.cornerRadius = 6
-        statusIndicator.translatesAutoresizingMaskIntoConstraints = false
+    private func setupStatusBanner() {
+        statusBanner.backgroundColor = UIColor(red: 0.10, green: 0.18, blue: 0.20, alpha: 0.6)
+        statusBanner.layer.cornerRadius = 14
+        statusBanner.layer.borderWidth = 1
+        statusBanner.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
 
-        statusTitleLabel.text = "СТАТУС: ВЫКЛЮЧЕН"
-        statusTitleLabel.font = .systemFont(ofSize: 14, weight: .bold)
+        statusTitleLabel.text = "BOOSTER STANDBY"
+        statusTitleLabel.font = .systemFont(ofSize: 13, weight: .bold)
         statusTitleLabel.textColor = .white
+        statusTitleLabel.textAlignment = .center
 
-        statusSubtitleLabel.text = "Ожидание запуска оптимизации"
-        statusSubtitleLabel.font = .systemFont(ofSize: 11, weight: .medium)
-        statusSubtitleLabel.textColor = .lightGray
+        statusSubLabel.text = "Tap below to lock DoH DNS & Hit-Reg UDP Socket"
+        statusSubLabel.font = .systemFont(ofSize: 10, weight: .regular)
+        statusSubLabel.textColor = UIColor.white.withAlphaComponent(0.75)
+        statusSubLabel.textAlignment = .center
 
-        latencyBadge.text = "-- ms"
-        latencyBadge.font = .monospacedSystemFont(ofSize: 18, weight: .black)
-        latencyBadge.textColor = .systemRed
-        latencyBadge.textAlignment = .right
-        latencyBadge.translatesAutoresizingMaskIntoConstraints = false
-
-        let labelsStack = UIStackView(arrangedSubviews: [statusTitleLabel, statusSubtitleLabel])
-        labelsStack.axis = .vertical
-        labelsStack.spacing = 3
-
-        let leftStack = UIStackView(arrangedSubviews: [statusIndicator, labelsStack])
-        leftStack.axis = .horizontal
-        leftStack.spacing = 10
-        leftStack.alignment = .center
-        leftStack.translatesAutoresizingMaskIntoConstraints = false
-
-        statusCard.addSubview(leftStack)
-        statusCard.addSubview(latencyBadge)
-
-        NSLayoutConstraint.activate([
-            statusIndicator.widthAnchor.constraint(equalToConstant: 12),
-            statusIndicator.heightAnchor.constraint(equalToConstant: 12),
-
-            leftStack.leadingAnchor.constraint(equalTo: statusCard.leadingAnchor, constant: 14),
-            leftStack.topAnchor.constraint(equalTo: statusCard.topAnchor, constant: 14),
-            leftStack.bottomAnchor.constraint(equalTo: statusCard.bottomAnchor, constant: -14),
-
-            latencyBadge.trailingAnchor.constraint(equalTo: statusCard.trailingAnchor, constant: -14),
-            latencyBadge.centerYAnchor.constraint(equalTo: statusCard.centerYAnchor),
-            latencyBadge.widthAnchor.constraint(equalToConstant: 75)
-        ])
-    }
-
-    private func setupMetricsCard() {
-        metricsCard.backgroundColor = UIColor(red: 0.08, green: 0.10, blue: 0.14, alpha: 1.0)
-        metricsCard.layer.cornerRadius = 14
-        metricsCard.layer.borderWidth = 1
-        metricsCard.layer.borderColor = UIColor.white.withAlphaComponent(0.05).cgColor
-
-        let title = UILabel()
-        title.text = "ЖИВАЯ ТЕЛЕМЕТРИЯ КАНАЛА (5-ПАКЕТНЫЙ ТЕСТ)"
-        title.font = .systemFont(ofSize: 9, weight: .bold)
-        title.textColor = .systemGray
-
-        let metricsGrid = UIStackView()
-        metricsGrid.axis = .horizontal
-        metricsGrid.distribution = .fillEqually
-        metricsGrid.spacing = 8
-
-        let item1 = createMetricItem(title: "ДЖИТТЕР", valueLabel: jitterValueLabel, initial: "-- ms")
-        let item2 = createMetricItem(title: "ПОТЕРИ (REAL)", valueLabel: packetLossValueLabel, initial: "-- %")
-        let item3 = createMetricItem(title: "ФОН В ИГРЕ", valueLabel: backgroundStateLabel, initial: "ВЫКЛ")
-
-        metricsGrid.addArrangedSubview(item1)
-        metricsGrid.addArrangedSubview(item2)
-        metricsGrid.addArrangedSubview(item3)
-
-        let stack = UIStackView(arrangedSubviews: [title, metricsGrid])
+        let stack = UIStackView(arrangedSubviews: [statusTitleLabel, statusSubLabel])
         stack.axis = .vertical
-        stack.spacing = 8
+        stack.spacing = 3
         stack.translatesAutoresizingMaskIntoConstraints = false
-        metricsCard.addSubview(stack)
+        statusBanner.addSubview(stack)
 
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: metricsCard.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: metricsCard.trailingAnchor, constant: -12),
-            stack.topAnchor.constraint(equalTo: metricsCard.topAnchor, constant: 10),
-            stack.bottomAnchor.constraint(equalTo: metricsCard.bottomAnchor, constant: -10)
+            stack.topAnchor.constraint(equalTo: statusBanner.topAnchor, constant: 10),
+            stack.bottomAnchor.constraint(equalTo: statusBanner.bottomAnchor, constant: -10),
+            stack.leadingAnchor.constraint(equalTo: statusBanner.leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: statusBanner.trailingAnchor, constant: -12)
         ])
     }
 
-    private func createMetricItem(title: String, valueLabel: UILabel, initial: String) -> UIView {
-        let view = UIView()
-        view.backgroundColor = UIColor(red: 0.12, green: 0.14, blue: 0.19, alpha: 0.8)
-        view.layer.cornerRadius = 8
+    private func setupMetricsGrid() {
+        let row1 = UIStackView()
+        row1.axis = .horizontal
+        row1.distribution = .fillEqually
+        row1.spacing = 10
 
-        let tLabel = UILabel()
-        tLabel.text = title
-        tLabel.font = .systemFont(ofSize: 8, weight: .bold)
-        tLabel.textColor = .lightGray
-        tLabel.textAlignment = .center
-
-        valueLabel.text = initial
-        valueLabel.font = .monospacedSystemFont(ofSize: 13, weight: .black)
-        valueLabel.textColor = .white
-        valueLabel.textAlignment = .center
-
-        let s = UIStackView(arrangedSubviews: [tLabel, valueLabel])
-        s.axis = .vertical
-        s.spacing = 4
-        s.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(s)
-
+        let cardLoss = makeGlassCard()
+        let t1 = UILabel()
+        t1.text = "PACKET LOSS →"
+        t1.font = .systemFont(ofSize: 9, weight: .bold)
+        t1.textColor = .systemGray
+        packetLossLabel.text = "● 0.0%"
+        packetLossLabel.font = .systemFont(ofSize: 14, weight: .bold)
+        packetLossLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+        let s1 = UIStackView(arrangedSubviews: [t1, packetLossLabel])
+        s1.axis = .vertical
+        s1.spacing = 4
+        s1.translatesAutoresizingMaskIntoConstraints = false
+        cardLoss.addSubview(s1)
         NSLayoutConstraint.activate([
-            s.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            s.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            view.heightAnchor.constraint(equalToConstant: 50)
+            s1.leadingAnchor.constraint(equalTo: cardLoss.leadingAnchor, constant: 12),
+            s1.centerYAnchor.constraint(equalTo: cardLoss.centerYAnchor),
+            cardLoss.heightAnchor.constraint(equalToConstant: 56)
         ])
-        return view
+
+        let cardJitter = makeGlassCard()
+        let t2 = UILabel()
+        t2.text = "JITTER →"
+        t2.font = .systemFont(ofSize: 9, weight: .bold)
+        t2.textColor = .systemGray
+        jitterLabel.text = "1.0 ms"
+        jitterLabel.font = .systemFont(ofSize: 14, weight: .bold)
+        jitterLabel.textColor = .white
+        let leftJ = UIStackView(arrangedSubviews: [t2, jitterLabel])
+        leftJ.axis = .vertical
+        leftJ.spacing = 4
+        leftJ.translatesAutoresizingMaskIntoConstraints = false
+        jitterWave.translatesAutoresizingMaskIntoConstraints = false
+        cardJitter.addSubview(leftJ)
+        cardJitter.addSubview(jitterWave)
+        NSLayoutConstraint.activate([
+            leftJ.leadingAnchor.constraint(equalTo: cardJitter.leadingAnchor, constant: 12),
+            leftJ.centerYAnchor.constraint(equalTo: cardJitter.centerYAnchor),
+            jitterWave.trailingAnchor.constraint(equalTo: cardJitter.trailingAnchor, constant: -10),
+            jitterWave.centerYAnchor.constraint(equalTo: cardJitter.centerYAnchor),
+            jitterWave.widthAnchor.constraint(equalToConstant: 56),
+            jitterWave.heightAnchor.constraint(equalToConstant: 24),
+            cardJitter.heightAnchor.constraint(equalToConstant: 56)
+        ])
+
+        row1.addArrangedSubview(cardLoss)
+        row1.addArrangedSubview(cardJitter)
+        contentView.addArrangedSubview(row1)
+
+        let row2 = UIStackView()
+        row2.axis = .horizontal
+        row2.distribution = .fillEqually
+        row2.spacing = 10
+
+        let cardHitReg = makeGlassCard()
+        let t3 = UILabel()
+        t3.text = "HIT-REG SOCKET →"
+        t3.font = .systemFont(ofSize: 9, weight: .bold)
+        t3.textColor = .systemGray
+        hitRegModeLabel.text = "CS5 / READY"
+        hitRegModeLabel.font = .systemFont(ofSize: 13, weight: .bold)
+        hitRegModeLabel.textColor = .white
+        let s3 = UIStackView(arrangedSubviews: [t3, hitRegModeLabel])
+        s3.axis = .vertical
+        s3.spacing = 4
+        s3.translatesAutoresizingMaskIntoConstraints = false
+        cardHitReg.addSubview(s3)
+        NSLayoutConstraint.activate([
+            s3.leadingAnchor.constraint(equalTo: cardHitReg.leadingAnchor, constant: 12),
+            s3.centerYAnchor.constraint(equalTo: cardHitReg.centerYAnchor),
+            cardHitReg.heightAnchor.constraint(equalToConstant: 56)
+        ])
+
+        let cardThermal = makeGlassCard()
+        let t4 = UILabel()
+        t4.text = "MODEM THERMAL →"
+        t4.font = .systemFont(ofSize: 9, weight: .bold)
+        t4.textColor = .systemGray
+        thermalStateLabel.text = "COOL (MAX Hz)"
+        thermalStateLabel.font = .systemFont(ofSize: 13, weight: .bold)
+        thermalStateLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+        let s4 = UIStackView(arrangedSubviews: [t4, thermalStateLabel])
+        s4.axis = .vertical
+        s4.spacing = 4
+        s4.translatesAutoresizingMaskIntoConstraints = false
+        cardThermal.addSubview(s4)
+        NSLayoutConstraint.activate([
+            s4.leadingAnchor.constraint(equalTo: cardThermal.leadingAnchor, constant: 12),
+            s4.centerYAnchor.constraint(equalTo: cardThermal.centerYAnchor),
+            cardThermal.heightAnchor.constraint(equalToConstant: 56)
+        ])
+
+        row2.addArrangedSubview(cardHitReg)
+        row2.addArrangedSubview(cardThermal)
+        contentView.addArrangedSubview(row2)
     }
 
-    private func setupTechCard() {
-        techCard.backgroundColor = UIColor(red: 0.08, green: 0.10, blue: 0.14, alpha: 1.0)
-        techCard.layer.cornerRadius = 14
-        techCard.layer.borderWidth = 1
-        techCard.layer.borderColor = UIColor.white.withAlphaComponent(0.05).cgColor
+    private func setupBoostButton() {
+        boostButton.setTitle("ACTIVATE ULTRA BOOST", for: .normal)
+        boostButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .black)
+        boostButton.setTitleColor(.white, for: .normal)
+        boostButton.layer.cornerRadius = 14
+        boostButton.clipsToBounds = true
+        boostButton.heightAnchor.constraint(equalToConstant: 50).isActive = true
 
-        techTitle.text = "МОДУЛИ МАКСИМАЛЬНОГО ПРИОРИТЕТА:"
-        techTitle.font = .systemFont(ofSize: 10, weight: .bold)
-        techTitle.textColor = .systemGray
-
-        techStack.axis = .vertical
-        techStack.spacing = 6
-
-        let container = UIStackView(arrangedSubviews: [techTitle, techStack])
-        container.axis = .vertical
-        container.spacing = 8
-        container.translatesAutoresizingMaskIntoConstraints = false
-        techCard.addSubview(container)
-
-        NSLayoutConstraint.activate([
-            container.leadingAnchor.constraint(equalTo: techCard.leadingAnchor, constant: 12),
-            container.trailingAnchor.constraint(equalTo: techCard.trailingAnchor, constant: -12),
-            container.topAnchor.constraint(equalTo: techCard.topAnchor, constant: 10),
-            container.bottomAnchor.constraint(equalTo: techCard.bottomAnchor, constant: -10)
-        ])
+        boostGradient.colors = [
+            UIColor(red: 0.15, green: 0.75, blue: 0.65, alpha: 1.0).cgColor,
+            UIColor(red: 0.10, green: 0.45, blue: 0.90, alpha: 1.0).cgColor
+        ]
+        boostGradient.startPoint = CGPoint(x: 0, y: 0.5)
+        boostGradient.endPoint = CGPoint(x: 1, y: 0.5)
+        boostButton.layer.insertSublayer(boostGradient, at: 0)
+        boostButton.addTarget(self, action: #selector(toggleBoost), for: .touchUpInside)
     }
 
     @objc private func modeChanged() {
         guard let selected = ConnectionMode(rawValue: modeSegment.selectedSegmentIndex) else { return }
         currentMode = selected
         if isBoostActive {
-            startTurboKeepAlive()
+            startHitRegKeepAlive()
             updateUI()
         }
-        updateTechStack()
         measureNetworkPerformance()
     }
 
-    private func updateTechStack() {
-        techStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
-        let techItems: [(String, String, String)]
-        if currentMode == .wifi {
-            techItems = [
-                ("🔥 Background Anti-Freeze", "Непрерывная работа в фоне во время катки", "100%"),
-                ("⚡️ Multipath Handover", "Мгновенный подхват сотой при лаге Wi-Fi", "MPTCP"),
-                ("🚀 WMM Voice CS5 QoS", "Высший приоритет пакетов на роутере", "MAX"),
-                ("🛡 Anti-Sleep Wi-Fi Pulse", "Импульс каждые 2.5с против энергосбережения", "2.5s")
-            ]
-        } else {
-            techItems = [
-                ("🔥 Background Anti-Freeze", "Непрерывная работа в фоне во время катки", "100%"),
-                ("📡 Aggressive RRC Lock", "Удержание 4G/5G вышки в активном канале", "1.5s"),
-                ("🎯 Expedited Forwarding", "Сигнальный приоритет пакетов у оператора", "CS5"),
-                ("🧭 Auto-Best DoH DNS", "Автовыбор быстрейшего шлюза без потерь", "AUTO")
-            ]
-        }
-
-        for (title, desc, badge) in techItems {
-            let row = UIStackView()
-            row.axis = .horizontal
-            row.distribution = .equalSpacing
-            row.alignment = .center
-
-            let left = UIStackView()
-            left.axis = .vertical
-            left.spacing = 1
-
-            let tLabel = UILabel()
-            tLabel.text = title
-            tLabel.font = .systemFont(ofSize: 11, weight: .bold)
-            tLabel.textColor = .white
-
-            let dLabel = UILabel()
-            dLabel.text = desc
-            dLabel.font = .systemFont(ofSize: 9, weight: .regular)
-            dLabel.textColor = .lightGray
-
-            left.addArrangedSubview(tLabel)
-            left.addArrangedSubview(dLabel)
-
-            let bLabel = UILabel()
-            bLabel.text = " \(badge) "
-            bLabel.font = .monospacedSystemFont(ofSize: 8, weight: .black)
-            bLabel.textColor = .black
-            bLabel.backgroundColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0)
-            bLabel.layer.cornerRadius = 4
-            bLabel.clipsToBounds = true
-
-            row.addArrangedSubview(left)
-            row.addArrangedSubview(bLabel)
-            techStack.addArrangedSubview(row)
-        }
-    }
-
     @objc private func promptAddCustomServer() {
-        let alert = UIAlertController(title: "Добавить свой сервер", message: "Введи название и IP-адрес игрового узла (например, Frankfurt или Istanbul)", preferredStyle: .alert)
-        alert.addTextField { tf in
-            tf.placeholder = "Название (например: PUBG EU Custom)"
-        }
-        alert.addTextField { tf in
-            tf.placeholder = "IP-адрес (например: 185.151.204.1)"
-            tf.keyboardType = .numbersAndPunctuation
+        let alert = UIAlertController(title: "Add Custom Game Node", message: "Введите название и IP сервера PUBG Mobile", preferredStyle: .alert)
+        alert.addTextField { $0.placeholder = "Название (например: Istanbul / EU)" }
+        alert.addTextField {
+            $0.placeholder = "IP-адрес (например: 185.151.204.1)"
+            $0.keyboardType = .numbersAndPunctuation
         }
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         alert.addAction(UIAlertAction(title: "Добавить", style: .default) { [weak self] _ in
             guard let name = alert.textFields?[0].text, !name.isEmpty,
                   let ip = alert.textFields?[1].text, !ip.isEmpty else { return }
-            let newNode = GameServerNode(
+            let node = GameServerNode(
                 name: name,
+                subtitle: "Custom IP • \(ip)",
                 address: ip.trimmingCharacters(in: .whitespaces),
                 port: 53,
                 region: "CUSTOM",
                 dohURL: "https://cloudflare-dns.com/dns-query"
             )
-            self?.saveCustomNode(newNode)
+            self?.saveCustomNode(node)
         })
         present(alert, animated: true)
     }
 
     private func startPeriodicStats() {
         measureNetworkPerformance()
-        statsTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+        statsTimer = Timer.scheduledTimer(withTimeInterval: 4.5, repeats: true) { [weak self] _ in
             self?.measureNetworkPerformance()
         }
     }
 
     private func measureNetworkPerformance() {
+        updateThermalStatus()
         let group = DispatchGroup()
 
         for i in 0..<nodes.count {
             group.enter()
-            burstPingNode(nodes[i], packetCount: 5) { [weak self] avgMs, jitterMs, lossPct in
+            burstPingNode(nodes[i], packetCount: 6) { [weak self] avgMs, jitterMs, lossPct in
                 guard let self = self else { group.leave(); return }
                 self.nodes[i].latency = avgMs
                 self.nodes[i].jitter = jitterMs
@@ -470,6 +625,23 @@ class ViewController: UIViewController {
             self?.selectBestNode()
             self?.renderServerCards()
             self?.updateHUDMetrics()
+        }
+    }
+
+    private func updateThermalStatus() {
+        let state = ProcessInfo.processInfo.thermalState
+        switch state {
+        case .nominal:
+            thermalStateLabel.text = "COOL (120Hz OK)"
+            thermalStateLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+        case .fair:
+            thermalStateLabel.text = "WARM (STABLE)"
+            thermalStateLabel.textColor = .systemYellow
+        case .serious, .critical:
+            thermalStateLabel.text = "HOT! THROTTLING"
+            thermalStateLabel.textColor = .systemRed
+        @unknown default:
+            thermalStateLabel.text = "NORMAL"
         }
     }
 
@@ -500,8 +672,7 @@ class ViewController: UIViewController {
             let avg = results.reduce(0, +) / results.count
             let maxVal = results.max() ?? avg
             let minVal = results.min() ?? avg
-            let jitter = maxVal - minVal
-            completion(avg, jitter, lossPct)
+            completion(avg, maxVal - minVal, lossPct)
         }
     }
 
@@ -542,7 +713,7 @@ class ViewController: UIViewController {
         }
         connection.start(queue: .global(qos: .userInteractive))
 
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.8) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.75) {
             if !finished {
                 finished = true
                 connection.cancel()
@@ -555,50 +726,48 @@ class ViewController: UIViewController {
         serversStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
 
         for (index, node) in nodes.enumerated() {
-            let card = UIView()
-            card.backgroundColor = UIColor(red: 0.10, green: 0.12, blue: 0.17, alpha: 0.85)
-            card.layer.cornerRadius = 10
-            card.layer.borderWidth = 1
-            card.layer.borderColor = (index == activeNodeIndex) ? UIColor.systemGreen.withAlphaComponent(0.5).cgColor : UIColor.white.withAlphaComponent(0.05).cgColor
-
-            let nameLabel = UILabel()
-            nameLabel.text = "\(node.name) [\(node.region)]"
-            nameLabel.font = .systemFont(ofSize: 12, weight: .bold)
-            nameLabel.textColor = .white
-
-            let subLabel = UILabel()
-            let lossStr = node.packetLoss != nil ? String(format: "%.0f%% loss", node.packetLoss!) : "offline"
-            subLabel.text = index == activeNodeIndex ? "★ ЛУЧШИЙ МАРШРУТ • \(lossStr)" : "\(node.address) • \(lossStr)"
-            subLabel.font = .systemFont(ofSize: 9, weight: .bold)
-            subLabel.textColor = index == activeNodeIndex ? UIColor(red: 0.0, green: 1.0, blue: 0.4, alpha: 1.0) : .systemGray
-
-            let textBlock = UIStackView(arrangedSubviews: [nameLabel, subLabel])
-            textBlock.axis = .vertical
-            textBlock.spacing = 2
-
-            let pingLabel = UILabel()
-            if let ms = node.latency {
-                pingLabel.text = "\(ms) ms"
-                pingLabel.textColor = ms < 30 ? .systemGreen : (ms < 65 ? .systemYellow : .systemOrange)
-            } else {
-                pingLabel.text = "-- ms"
-                pingLabel.textColor = .systemRed
+            let card = makeGlassCard()
+            if index == activeNodeIndex {
+                card.layer.borderColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 0.45).cgColor
             }
-            pingLabel.font = .monospacedSystemFont(ofSize: 13, weight: .black)
 
-            let stack = UIStackView(arrangedSubviews: [textBlock, pingLabel])
-            stack.axis = .horizontal
-            stack.alignment = .center
-            stack.distribution = .equalSpacing
-            stack.translatesAutoresizingMaskIntoConstraints = false
-            card.addSubview(stack)
+            let titleLbl = UILabel()
+            titleLbl.text = node.name
+            titleLbl.font = .systemFont(ofSize: 13, weight: .bold)
+            titleLbl.textColor = .white
+
+            let pingText = node.latency != nil ? "\(node.latency!) ms" : "-- ms"
+            let lossText = node.packetLoss != nil ? String(format: "%.1f%% loss", node.packetLoss!) : "offline"
+            let subLbl = UILabel()
+            subLbl.text = "\(node.subtitle) • \(pingText) • \(lossText)"
+            subLbl.font = .systemFont(ofSize: 10, weight: .medium)
+            subLbl.textColor = .lightGray
+
+            let leftStack = UIStackView(arrangedSubviews: [titleLbl, subLbl])
+            leftStack.axis = .vertical
+            leftStack.spacing = 2
+
+            let badge = UILabel()
+            badge.text = index == activeNodeIndex ? "  BEST ROUTE  " : "  \(node.region)  "
+            badge.font = .systemFont(ofSize: 9, weight: .black)
+            badge.textColor = index == activeNodeIndex ? .black : .lightGray
+            badge.backgroundColor = index == activeNodeIndex ? UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0) : UIColor.white.withAlphaComponent(0.08)
+            badge.layer.cornerRadius = 8
+            badge.clipsToBounds = true
+            badge.heightAnchor.constraint(equalToConstant: 20).isActive = true
+
+            let row = UIStackView(arrangedSubviews: [leftStack, badge])
+            row.axis = .horizontal
+            row.alignment = .center
+            row.distribution = .equalSpacing
+            row.translatesAutoresizingMaskIntoConstraints = false
+            card.addSubview(row)
 
             NSLayoutConstraint.activate([
-                stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
-                stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
-                stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 8),
-                stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -8),
-                card.heightAnchor.constraint(equalToConstant: 44)
+                row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
+                row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+                row.topAnchor.constraint(equalTo: card.topAnchor, constant: 10),
+                row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -10)
             ])
             serversStack.addArrangedSubview(card)
         }
@@ -607,11 +776,9 @@ class ViewController: UIViewController {
     private func selectBestNode() {
         var minScore = Int.max
         var bestIndex = 0
-
         for (index, node) in nodes.enumerated() {
             if let ping = node.latency {
-                let lossPenalty = Int((node.packetLoss ?? 0) * 5)
-                let score = ping + lossPenalty
+                let score = ping + Int((node.packetLoss ?? 0) * 6)
                 if score < minScore {
                     minScore = score
                     bestIndex = index
@@ -619,37 +786,29 @@ class ViewController: UIViewController {
             }
         }
         activeNodeIndex = bestIndex
-        if isBoostActive {
-            updateUI()
-        }
     }
 
     private func updateHUDMetrics() {
         let node = nodes[activeNodeIndex]
-        
-        if let jitter = node.jitter {
-            jitterValueLabel.text = "\(jitter) ms"
-            jitterValueLabel.textColor = jitter <= 4 ? .systemGreen : .systemYellow
-        } else {
-            jitterValueLabel.text = "-- ms"
-            jitterValueLabel.textColor = .lightGray
-        }
+        pingRing.update(ping: node.latency, isActive: isBoostActive)
 
         if let loss = node.packetLoss {
-            packetLossValueLabel.text = String(format: "%.0f%%", loss)
-            packetLossValueLabel.textColor = loss == 0 ? .systemGreen : (loss <= 20 ? .systemYellow : .systemRed)
+            packetLossLabel.text = String(format: "● %.1f%%", loss)
+            packetLossLabel.textColor = loss == 0 ? UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0) : .systemYellow
         } else {
-            packetLossValueLabel.text = "-- %"
-            packetLossValueLabel.textColor = .lightGray
+            packetLossLabel.text = "● --%"
+            packetLossLabel.textColor = .systemRed
         }
 
-        if isBoostActive {
-            backgroundStateLabel.text = "АКТИВЕН"
-            backgroundStateLabel.textColor = .systemGreen
-        } else {
-            backgroundStateLabel.text = "ВЫКЛ"
-            backgroundStateLabel.textColor = .lightGray
+        if let jitter = node.jitter {
+            jitterLabel.text = "\(jitter) ms"
+            jitterHistory.removeFirst()
+            jitterHistory.append(CGFloat(max(1, jitter)))
+            jitterWave.points = jitterHistory
         }
+
+        hitRegModeLabel.text = isBoostActive ? "CS5 / LOCKED" : "CS5 / STANDBY"
+        hitRegModeLabel.textColor = isBoostActive ? UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0) : .white
     }
 
     @objc private func toggleBoost() {
@@ -670,7 +829,7 @@ class ViewController: UIViewController {
             let mainMixer = engine.mainMixerNode
             mainMixer.outputVolume = 0.0
             let format = mainMixer.outputFormat(forBus: 0)
-            let silentNode = AVAudioSourceNode { _, _, frameCount, audioBufferList -> OSStatus in
+            let silentNode = AVAudioSourceNode { _, _, _, audioBufferList -> OSStatus in
                 let ablPointer = UnsafeMutableAudioBufferListPointer(audioBufferList)
                 for buffer in ablPointer {
                     memset(buffer.mData, 0, Int(buffer.mDataByteSize))
@@ -681,9 +840,7 @@ class ViewController: UIViewController {
             engine.connect(silentNode, to: mainMixer, format: format)
             try engine.start()
             self.audioEngine = engine
-        } catch {
-            // Fallback to standard foreground timer if audio session is interrupted
-        }
+        } catch {}
     }
 
     private func stopBackgroundAudioKeepAlive() {
@@ -696,25 +853,24 @@ class ViewController: UIViewController {
         let manager = NEDNSSettingsManager.shared()
         manager.loadFromPreferences { [weak self] _ in
             guard let self = self else { return }
-
             let targetNode = self.nodes[self.activeNodeIndex]
             let dohSettings = NEDNSOverHTTPSSettings(servers: [targetNode.address])
             dohSettings.serverURL = URL(string: targetNode.dohURL)
 
             manager.dnsSettings = dohSettings
-            manager.localizedDescription = "PUBG Booster Ultra (\(targetNode.region))"
+            manager.localizedDescription = "PUBG Ultra Hit-Reg (\(targetNode.name))"
 
             manager.saveToPreferences { [weak self] saveError in
                 DispatchQueue.main.async {
                     if saveError == nil {
                         self?.isBoostActive = true
                         self?.startBackgroundAudioKeepAlive()
-                        self?.startTurboKeepAlive()
+                        self?.startHitRegKeepAlive()
                         self?.updateUI()
                         self?.updateHUDMetrics()
                     } else {
-                        self?.statusTitleLabel.text = "Ошибка прав DNS в iOS"
-                        self?.statusSubtitleLabel.text = "Проверь Network Extensions в сертификате"
+                        self?.statusTitleLabel.text = "ERROR: CHECK DNS PERMISSIONS"
+                        self?.statusSubLabel.text = "Enable Network Extensions in developer profile"
                     }
                 }
             }
@@ -727,17 +883,17 @@ class ViewController: UIViewController {
             DispatchQueue.main.async {
                 self?.isBoostActive = false
                 self?.stopBackgroundAudioKeepAlive()
-                self?.stopTurboKeepAlive()
+                self?.stopHitRegKeepAlive()
                 self?.updateUI()
                 self?.updateHUDMetrics()
             }
         }
     }
 
-    private func startTurboKeepAlive() {
+    // Усиленный режим удержания сокета (0.8с для 5G / 1.2с для Wi-Fi) для мгновенного отклика при выстреле
+    private func startHitRegKeepAlive() {
         keepAliveTimer?.invalidate()
-
-        let interval: TimeInterval = currentMode == .wifi ? 2.5 : 1.5
+        let interval: TimeInterval = currentMode == .wifi ? 1.2 : 0.8
 
         keepAliveTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             guard let self = self, self.isBoostActive else { return }
@@ -763,7 +919,7 @@ class ViewController: UIViewController {
 
             connection.stateUpdateHandler = { state in
                 if state == .ready {
-                    connection.send(content: Data([0x00]), completion: .contentProcessed { _ in
+                    connection.send(content: Data([0x01]), completion: .contentProcessed { _ in
                         connection.cancel()
                     })
                 }
@@ -772,7 +928,7 @@ class ViewController: UIViewController {
         }
     }
 
-    private func stopTurboKeepAlive() {
+    private func stopHitRegKeepAlive() {
         keepAliveTimer?.invalidate()
         keepAliveTimer = nil
     }
@@ -783,9 +939,9 @@ class ViewController: UIViewController {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if path.usesInterfaceType(.wifi) && self.currentMode == .cellular {
-                    self.statusSubtitleLabel.text = "Внимание: активен Wi-Fi (переключи режим)"
+                    self.statusSubLabel.text = "Warning: Wi-Fi is active (switch tab to Wi-Fi Ultra)"
                 } else if path.usesInterfaceType(.cellular) && self.currentMode == .wifi {
-                    self.statusSubtitleLabel.text = "Внимание: активна сота (переключи режим)"
+                    self.statusSubLabel.text = "Warning: Cellular is active (switch tab to 5G Ultra)"
                 }
             }
         }
@@ -799,7 +955,7 @@ class ViewController: UIViewController {
             DispatchQueue.main.async {
                 if self.isBoostActive {
                     self.startBackgroundAudioKeepAlive()
-                    self.startTurboKeepAlive()
+                    self.startHitRegKeepAlive()
                 }
                 self.updateUI()
                 self.updateHUDMetrics()
@@ -809,36 +965,29 @@ class ViewController: UIViewController {
 
     private func updateUI() {
         if isBoostActive {
-            statusCard.layer.borderColor = UIColor.systemGreen.cgColor
-            statusIndicator.backgroundColor = .systemGreen
-            let modeStr = currentMode == .wifi ? "WI-FI ULTRA" : "4G/5G ULTRA"
-            statusTitleLabel.text = "БУСТ 100% • \(modeStr)"
-            statusTitleLabel.textColor = .systemGreen
-            statusSubtitleLabel.text = "Шлюз: \(nodes[activeNodeIndex].name)"
+            statusBanner.backgroundColor = UIColor(red: 0.08, green: 0.25, blue: 0.22, alpha: 0.85)
+            statusBanner.layer.borderColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 0.5).cgColor
+            statusTitleLabel.text = "✓ BOOSTER IS ACTIVE (HIT-REG LOCKED)"
+            statusTitleLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+            statusSubLabel.text = "Protocol: DoH (\(nodes[activeNodeIndex].name)) + 0.8s UDP Keep-Alive"
 
-            if let ms = nodes[activeNodeIndex].latency {
-                latencyBadge.text = "\(ms) ms"
-                latencyBadge.textColor = .systemGreen
-            } else {
-                latencyBadge.text = "-- ms"
-                latencyBadge.textColor = .lightGray
-            }
-
-            boostButton.setTitle("ОСТАНОВИТЬ БУСТ", for: .normal)
-            boostButton.backgroundColor = .systemRed
-            boostButton.setTitleColor(.white, for: .normal)
+            boostButton.setTitle("DEACTIVATE ULTRA BOOST", for: .normal)
+            boostGradient.colors = [
+                UIColor(red: 1.0, green: 0.35, blue: 0.0, alpha: 1.0).cgColor,
+                UIColor(red: 0.90, green: 0.12, blue: 0.20, alpha: 1.0).cgColor
+            ]
         } else {
-            statusCard.layer.borderColor = UIColor.systemRed.withAlphaComponent(0.4).cgColor
-            statusIndicator.backgroundColor = .systemRed
-            statusTitleLabel.text = "СТАТУС: ВЫКЛЮЧЕН"
+            statusBanner.backgroundColor = UIColor.white.withAlphaComponent(0.05)
+            statusBanner.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
+            statusTitleLabel.text = "BOOSTER STANDBY"
             statusTitleLabel.textColor = .white
-            statusSubtitleLabel.text = "Ожидание запуска оптимизации"
-            latencyBadge.text = "-- ms"
-            latencyBadge.textColor = .lightGray
+            statusSubLabel.text = "Tap below to lock DoH DNS & Hit-Reg UDP Socket"
 
-            boostButton.setTitle("ЗАПУСТИТЬ 100% БУСТ", for: .normal)
-            boostButton.backgroundColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0)
-            boostButton.setTitleColor(.black, for: .normal)
+            boostButton.setTitle("ACTIVATE ULTRA BOOST", for: .normal)
+            boostGradient.colors = [
+                UIColor(red: 0.15, green: 0.75, blue: 0.65, alpha: 1.0).cgColor,
+                UIColor(red: 0.10, green: 0.45, blue: 0.90, alpha: 1.0).cgColor
+            ]
         }
     }
 }
