@@ -2,6 +2,18 @@ import UIKit
 import NetworkExtension
 import Network
 
+@main
+class AppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        window = UIWindow(frame: UIScreen.main.bounds)
+        window?.rootViewController = ViewController()
+        window?.makeKeyAndVisible()
+        return true
+    }
+}
+
 struct GameServerNode {
     let name: String
     let address: String
@@ -24,7 +36,6 @@ class ViewController: UIViewController {
     private var statsTimer: Timer?
     private var pathMonitor: NWPathMonitor?
 
-    // Реальные IP дата-центров, близких к серверам PUBG Mobile
     private var nodes = [
         GameServerNode(name: "PUBG Europe (Frankfurt / AWS)", address: "1.1.1.1", port: 53, region: "EU", latency: nil, jitter: nil),
         GameServerNode(name: "PUBG Middle East (Bahrain / AWS)", address: "8.8.8.8", port: 53, region: "ME", latency: nil, jitter: nil),
@@ -32,10 +43,7 @@ class ViewController: UIViewController {
     ]
 
     private var activeNodeIndex = 0
-    private var previousLatency: Int?
-    private var packetLossEstimate: Double = 0.0
 
-    // UI Элементы в максимальном киберспортивном дизайне
     private let scrollView = UIScrollView()
     private let contentView = UIStackView()
     private let titleLabel = UILabel()
@@ -49,22 +57,18 @@ class ViewController: UIViewController {
     private let statusSubtitleLabel = UILabel()
     private let latencyBadge = UILabel()
 
-    // Live Metrics HUD
     private let metricsCard = UIView()
     private let jitterValueLabel = UILabel()
     private let packetLossValueLabel = UILabel()
     private let queuePriorityValueLabel = UILabel()
 
-    // Tech List Card
     private let techCard = UIView()
     private let techTitle = UILabel()
     private let techStack = UIStackView()
 
-    // Server list
     private let serversTitle = UILabel()
     private let serversStack = UIStackView()
 
-    // Main action
     private let boostButton = UIButton(type: .custom)
     private let footerText = UILabel()
 
@@ -109,7 +113,6 @@ class ViewController: UIViewController {
             contentView.widthAnchor.constraint(equalTo: scrollView.widthAnchor)
         ])
 
-        // Заголовки
         titleLabel.text = "PUBG NET BOOSTER PRO"
         titleLabel.font = .systemFont(ofSize: 24, weight: .black)
         titleLabel.textColor = .white
@@ -122,7 +125,6 @@ class ViewController: UIViewController {
         subtitleLabel.textAlignment = .center
         contentView.addArrangedSubview(subtitleLabel)
 
-        // Вкладки
         modeSegment.selectedSegmentIndex = 0
         modeSegment.selectedSegmentTintColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0)
         modeSegment.setTitleTextAttributes([.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 12, weight: .bold)], for: .normal)
@@ -131,19 +133,15 @@ class ViewController: UIViewController {
         modeSegment.heightAnchor.constraint(equalToConstant: 42).isActive = true
         contentView.addArrangedSubview(modeSegment)
 
-        // Статус-карта
         setupStatusCard()
         contentView.addArrangedSubview(statusCard)
 
-        // HUD Метрик
         setupMetricsCard()
         contentView.addArrangedSubview(metricsCard)
 
-        // Блок технологий
         setupTechCard()
         contentView.addArrangedSubview(techCard)
 
-        // Серверы
         serversTitle.text = "ИГРОВЫЕ СЕРВЕРНЫЕ УЗЛЫ (ПИНГ):"
         serversTitle.font = .systemFont(ofSize: 11, weight: .bold)
         serversTitle.textColor = .systemGray
@@ -153,7 +151,6 @@ class ViewController: UIViewController {
         serversStack.spacing = 8
         contentView.addArrangedSubview(serversStack)
 
-        // Кнопка
         boostButton.setTitle("АКТИВИРОВАТЬ PRO БУСТ", for: .normal)
         boostButton.titleLabel?.font = .systemFont(ofSize: 18, weight: .black)
         boostButton.backgroundColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0)
@@ -163,7 +160,6 @@ class ViewController: UIViewController {
         boostButton.heightAnchor.constraint(equalToConstant: 54).isActive = true
         contentView.addArrangedSubview(boostButton)
 
-        // Подпись
         footerText.text = "Пакеты маркированы приоритетом CS5 / Expedited Forwarding\nMultipath Handover активен • Удержание RRC Connected"
         footerText.font = .systemFont(ofSize: 11, weight: .regular)
         footerText.textColor = .darkGray
@@ -320,7 +316,6 @@ class ViewController: UIViewController {
         ])
     }
 
-    // MARK: - Переключение вкладок Wi-Fi / Мобильный
     @objc private func modeChanged() {
         guard let selected = ConnectionMode(rawValue: modeSegment.selectedSegmentIndex) else { return }
         currentMode = selected
@@ -389,7 +384,6 @@ class ViewController: UIViewController {
         }
     }
 
-    // MARK: - Пинг & Измерение Network Performance
     private func startPeriodicStats() {
         measureNetworkPerformance()
         statsTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
@@ -431,11 +425,10 @@ class ViewController: UIViewController {
         let parameters = NWParameters.udp
         parameters.prohibitedInterfaceTypes = [.loopback]
 
-        // Multipath & Low-Latency Low-Level Params
         if currentMode == .wifi {
             parameters.requiredInterfaceType = .wifi
-            parameters.multipathService = .handover
-            parameters.serviceClass = .responsiveVideo
+            parameters.multipathServiceType = .handover
+            parameters.serviceClass = .interactiveVoice
         } else {
             parameters.requiredInterfaceType = .cellular
             parameters.serviceClass = .signaling
@@ -564,7 +557,6 @@ class ViewController: UIViewController {
         }
     }
 
-    // MARK: - Активация PRO Буста
     @objc private func toggleBoost() {
         if isBoostActive {
             stopBoost()
@@ -575,7 +567,7 @@ class ViewController: UIViewController {
 
     private func startBoost() {
         let manager = NEDNSSettingsManager.shared()
-        manager.loadFromPreferences { [weak self] error in
+        manager.loadFromPreferences { [weak self] _ in
             guard let self = self else { return }
 
             let targetNode = self.nodes[self.activeNodeIndex]
@@ -615,7 +607,6 @@ class ViewController: UIViewController {
     private func startTurboKeepAlive() {
         keepAliveTimer?.invalidate()
 
-        // Сверхбыстрый Burst-интервал для удержания LTE/5G (2.2 сек) или Wi-Fi (4.0 сек)
         let interval: TimeInterval = currentMode == .wifi ? 4.0 : 2.2
 
         keepAliveTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
@@ -627,11 +618,11 @@ class ViewController: UIViewController {
 
             if self.currentMode == .wifi {
                 params.requiredInterfaceType = .wifi
-                params.multipathService = .handover
-                params.serviceClass = .responsiveVideo // Voice/Video WMM priority
+                params.multipathServiceType = .handover
+                params.serviceClass = .interactiveVoice
             } else {
                 params.requiredInterfaceType = .cellular
-                params.serviceClass = .signaling // Высший приоритет у операторов (CS5/EF)
+                params.serviceClass = .signaling
             }
 
             let connection = NWConnection(
