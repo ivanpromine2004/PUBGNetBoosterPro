@@ -1,22 +1,39 @@
 name: Build IPA
-on: [push, workflow_dispatch]
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Compile and Package IPA
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned)
         run: |
-          mkdir -p Payload/PUBGNetBoosterPro.app
-          xcrun -sdk iphoneos swiftc -parse-as-library ViewController.swift -o Payload/PUBGNetBoosterPro.app/PUBGNetBoosterPro -target arm64-apple-ios15.0
-          cp Info.plist Payload/PUBGNetBoosterPro.app/Info.plist
-          zip -r PUBGNetBoosterPro.ipa Payload
+          xcodebuild -project MemoryCleaner.xcodeproj -scheme MemoryCleaner \
+            -sdk iphoneos -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath build
 
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/MemoryCleaner.app Payload/
+          zip -qr MemoryCleaner-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: PUBGNetBoosterPro-IPA
-          path: PUBGNetBoosterPro.ipa
+          name: MemoryCleaner-ipa
+          path: MemoryCleaner-unsigned.ipa
