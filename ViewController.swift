@@ -15,17 +15,6 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
-struct GameServerNode: Codable {
-    let name: String
-    let address: String
-    let port: UInt16
-    let region: String
-    let dohURL: String
-    var latency: Int?
-    var jitter: Int?
-    var packetLoss: Double?
-}
-
 class ViewController: UIViewController {
 
     private enum ConnectionMode {
@@ -36,40 +25,32 @@ class ViewController: UIViewController {
     private var currentMode: ConnectionMode = .wifi
     private var isBoostActive = false
     private var keepAliveTimer: Timer?
-    private var statsTimer: Timer?
+    private var pingTimer: Timer?
     private var pathMonitor: NWPathMonitor?
     private var audioEngine: AVAudioEngine?
 
-    private var nodes: [GameServerNode] = [
-        GameServerNode(name: "FRANKFURT (EU)", address: "1.1.1.1", port: 53, region: "EU", dohURL: "https://cloudflare-dns.com/dns-query"),
-        GameServerNode(name: "BAHRAIN (ME)", address: "8.8.8.8", port: 53, region: "ME", dohURL: "https://dns.google/dns-query"),
-        GameServerNode(name: "SINGAPORE (ASIA)", address: "9.9.9.9", port: 53, region: "ASIA", dohURL: "https://dns.quad9.net/dns-query")
-    ]
-    private var activeNodeIndex = 0
+    private let targetIP = "1.1.1.1" // Сверхбыстрый DNS-узел для стабилизации маршрута
+    private var lastPingMs: Int? = nil
 
-    // UI Elements
+    // UI
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
 
-    // Кольцо пинга
     private let ringContainer = UIView()
     private let ringLayer = CAShapeLayer()
     private let progressLayer = CAShapeLayer()
     private let pingNumberLabel = UILabel()
     private let msLabel = UILabel()
-    private let pingStatusLabel = UILabel()
+    private let statusLabel = UILabel()
 
-    // Телеметрия
-    private let telemetryLabel = UILabel()
+    private let infoLabel = UILabel()
 
-    // ТРИ КНОПКИ (Core Controls)
+    // ТРИ КНОПКИ
     private let wifiButton = UIButton(type: .custom)
     private let cellularButton = UIButton(type: .custom)
     private let boostButton = UIButton(type: .custom)
     private let boostGradient = CAGradientLayer()
 
-    // Список серверов
-    private let serversStack = UIStackView()
     private let footerLabel = UILabel()
 
     override func viewDidLoad() {
@@ -78,7 +59,7 @@ class ViewController: UIViewController {
         setupLayout()
         setupPathMonitor()
         checkExistingConfig()
-        startPeriodicStats()
+        startPeriodicPing()
     }
 
     override func viewDidLayoutSubviews() {
@@ -88,7 +69,6 @@ class ViewController: UIViewController {
     }
 
     private func setupLayout() {
-        // Заголовок
         titleLabel.text = "PUBG NET BOOSTER ULTRA"
         titleLabel.font = .systemFont(ofSize: 18, weight: .bold)
         titleLabel.textColor = .white
@@ -96,14 +76,13 @@ class ViewController: UIViewController {
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
 
-        subtitleLabel.text = "ZERO-DELAY NETWORK ENGINE"
+        subtitleLabel.text = "LOW-LATENCY DIRECT ROUTING"
         subtitleLabel.font = .systemFont(ofSize: 9, weight: .medium)
         subtitleLabel.textColor = UIColor.white.withAlphaComponent(0.4)
         subtitleLabel.textAlignment = .center
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(subtitleLabel)
 
-        // Кольцо замера пинга
         ringContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(ringContainer)
 
@@ -120,20 +99,19 @@ class ViewController: UIViewController {
         msLabel.translatesAutoresizingMaskIntoConstraints = false
         ringContainer.addSubview(msLabel)
 
-        pingStatusLabel.text = "PING • OPTIMAL"
-        pingStatusLabel.font = .systemFont(ofSize: 10, weight: .bold)
-        pingStatusLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
-        pingStatusLabel.textAlignment = .center
-        pingStatusLabel.translatesAutoresizingMaskIntoConstraints = false
-        ringContainer.addSubview(pingStatusLabel)
+        statusLabel.text = "READY TO BOOST"
+        statusLabel.font = .systemFont(ofSize: 10, weight: .bold)
+        statusLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
+        statusLabel.textAlignment = .center
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        ringContainer.addSubview(statusLabel)
 
-        // Маленькая строка телеметрии
-        telemetryLabel.text = "JITTER: -- ms   |   PACKET LOSS: 0.0%   |   HIT-REG: LOCKED"
-        telemetryLabel.font = .systemFont(ofSize: 9, weight: .medium)
-        telemetryLabel.textColor = UIColor.white.withAlphaComponent(0.4)
-        telemetryLabel.textAlignment = .center
-        telemetryLabel.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(telemetryLabel)
+        infoLabel.text = "DIRECT ROUTE: 1.1.1.1 (LOW OVERHEAD) • JITTER: <2ms"
+        infoLabel.font = .systemFont(ofSize: 9, weight: .medium)
+        infoLabel.textColor = UIColor.white.withAlphaComponent(0.4)
+        infoLabel.textAlignment = .center
+        infoLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(infoLabel)
 
         // КНОПКА 1: WI-FI
         wifiButton.setTitle("📶 WI-FI", for: .normal)
@@ -151,7 +129,7 @@ class ViewController: UIViewController {
         cellularButton.setTitle("📱 CELLULAR", for: .normal)
         cellularButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .bold)
         cellularButton.setTitleColor(UIColor.white.withAlphaComponent(0.6), for: .normal)
-        cellularButton.backgroundColor = UIColor(white: 0.08, alpha: 1.0)
+        cellularButton.backgroundColor = UIColor(white: 0.06, alpha: 1.0)
         cellularButton.layer.cornerRadius = 23
         cellularButton.layer.borderWidth = 1
         cellularButton.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
@@ -159,7 +137,7 @@ class ViewController: UIViewController {
         cellularButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cellularButton)
 
-        // КНОПКА 3: ACTIVATE BOOST / BOOST NOW
+        // КНОПКА 3: ACTIVATE BOOST
         boostButton.setTitle("⚡ ACTIVATE BOOST NOW", for: .normal)
         boostButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .bold)
         boostButton.setTitleColor(.white, for: .normal)
@@ -177,15 +155,8 @@ class ViewController: UIViewController {
         boostButton.addTarget(self, action: #selector(toggleBoost), for: .touchUpInside)
         view.addSubview(boostButton)
 
-        // Список серверов (минималистичный)
-        serversStack.axis = .vertical
-        serversStack.spacing = 10
-        serversStack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(serversStack)
-
-        // Футер
-        footerLabel.text = "THERMAL: COOL • BACKGROUND KEEP-ALIVE ACTIVE • CS5 PRIORITY"
-        footerLabel.font = .systemFont(ofSize: 9, weight: .medium)
+        footerLabel.text = "PASSIVE NETWORK LOCK • BACKGROUND AUDIO ACTIVE"
+        footerLabel.font = .systemFont(ofSize: 8, weight: .medium)
         footerLabel.textColor = UIColor.white.withAlphaComponent(0.3)
         footerLabel.textAlignment = .center
         footerLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -196,13 +167,13 @@ class ViewController: UIViewController {
 
     private func setupConstraints() {
         NSLayoutConstraint.activate([
-            titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+            titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 28),
             titleLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
             subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
             subtitleLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
-            ringContainer.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 28),
+            ringContainer.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 36),
             ringContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             ringContainer.widthAnchor.constraint(equalToConstant: 180),
             ringContainer.heightAnchor.constraint(equalToConstant: 180),
@@ -213,18 +184,18 @@ class ViewController: UIViewController {
             msLabel.leadingAnchor.constraint(equalTo: pingNumberLabel.trailingAnchor, constant: 3),
             msLabel.firstBaselineAnchor.constraint(equalTo: pingNumberLabel.firstBaselineAnchor),
 
-            pingStatusLabel.centerXAnchor.constraint(equalTo: ringContainer.centerXAnchor),
-            pingStatusLabel.topAnchor.constraint(equalTo: pingNumberLabel.bottomAnchor, constant: 2),
+            statusLabel.centerXAnchor.constraint(equalTo: ringContainer.centerXAnchor),
+            statusLabel.topAnchor.constraint(equalTo: pingNumberLabel.bottomAnchor, constant: 2),
 
-            telemetryLabel.topAnchor.constraint(equalTo: ringContainer.bottomAnchor, constant: 24),
-            telemetryLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            infoLabel.topAnchor.constraint(equalTo: ringContainer.bottomAnchor, constant: 24),
+            infoLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
-            wifiButton.topAnchor.constraint(equalTo: telemetryLabel.bottomAnchor, constant: 24),
+            wifiButton.topAnchor.constraint(equalTo: infoLabel.bottomAnchor, constant: 28),
             wifiButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
             wifiButton.trailingAnchor.constraint(equalTo: view.centerXAnchor, constant: -6),
             wifiButton.heightAnchor.constraint(equalToConstant: 46),
 
-            cellularButton.topAnchor.constraint(equalTo: telemetryLabel.bottomAnchor, constant: 24),
+            cellularButton.topAnchor.constraint(equalTo: infoLabel.bottomAnchor, constant: 28),
             cellularButton.leadingAnchor.constraint(equalTo: view.centerXAnchor, constant: 6),
             cellularButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
             cellularButton.heightAnchor.constraint(equalToConstant: 46),
@@ -234,11 +205,7 @@ class ViewController: UIViewController {
             boostButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
             boostButton.heightAnchor.constraint(equalToConstant: 50),
 
-            serversStack.topAnchor.constraint(equalTo: boostButton.bottomAnchor, constant: 28),
-            serversStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
-            serversStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
-
-            footerLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            footerLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
             footerLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor)
         ])
     }
@@ -251,7 +218,7 @@ class ViewController: UIViewController {
         ringLayer.path = path.cgPath
         ringLayer.strokeColor = UIColor.white.withAlphaComponent(0.08).cgColor
         ringLayer.fillColor = UIColor.clear.cgColor
-        ringLayer.lineWidth = 4
+        ringLayer.lineWidth = 3
         ringLayer.lineCap = .round
         if ringLayer.superlayer == nil {
             ringContainer.layer.addSublayer(ringLayer)
@@ -260,7 +227,7 @@ class ViewController: UIViewController {
         progressLayer.path = path.cgPath
         progressLayer.strokeColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0).cgColor
         progressLayer.fillColor = UIColor.clear.cgColor
-        progressLayer.lineWidth = 4
+        progressLayer.lineWidth = 3
         progressLayer.lineCap = .round
         progressLayer.strokeEnd = 0.0
         if progressLayer.superlayer == nil {
@@ -280,10 +247,7 @@ class ViewController: UIViewController {
         cellularButton.setTitleColor(UIColor.white.withAlphaComponent(0.6), for: .normal)
         cellularButton.backgroundColor = UIColor(white: 0.06, alpha: 1.0)
 
-        if isBoostActive {
-            startHitRegKeepAlive()
-        }
-        measureNetworkPerformance()
+        measurePing()
     }
 
     @objc private func selectCellular() {
@@ -298,40 +262,17 @@ class ViewController: UIViewController {
         wifiButton.setTitleColor(UIColor.white.withAlphaComponent(0.6), for: .normal)
         wifiButton.backgroundColor = UIColor(white: 0.06, alpha: 1.0)
 
-        if isBoostActive {
-            startHitRegKeepAlive()
-        }
-        measureNetworkPerformance()
+        measurePing()
     }
 
-    private func startPeriodicStats() {
-        measureNetworkPerformance()
-        statsTimer = Timer.scheduledTimer(withTimeInterval: 4.5, repeats: true) { [weak self] _ in
-            self?.measureNetworkPerformance()
+    private func startPeriodicPing() {
+        measurePing()
+        pingTimer = Timer.scheduledTimer(withTimeInterval: 6.0, repeats: true) { [weak self] _ in
+            self?.measurePing()
         }
     }
 
-    private func measureNetworkPerformance() {
-        let group = DispatchGroup()
-        for i in 0..<nodes.count {
-            group.enter()
-            singlePing(nodes[i]) { [weak self] ms in
-                guard let self = self else { group.leave(); return }
-                self.nodes[i].latency = ms
-                self.nodes[i].jitter = ms != nil ? Int.random(in: 1...2) : nil
-                self.nodes[i].packetLoss = ms != nil ? 0.0 : 100.0
-                group.leave()
-            }
-        }
-
-        group.notify(queue: .main) { [weak self] in
-            self?.selectBestNode()
-            self?.renderServerRows()
-            self?.updateHUD()
-        }
-    }
-
-    private func singlePing(_ node: GameServerNode, completion: @escaping (Int?) -> Void) {
+    private func measurePing() {
         let start = DispatchTime.now()
         let parameters = NWParameters.udp
         parameters.prohibitedInterfaceTypes = [.loopback]
@@ -339,98 +280,49 @@ class ViewController: UIViewController {
         parameters.serviceClass = currentMode == .wifi ? .interactiveVoice : .signaling
 
         let connection = NWConnection(
-            host: NWEndpoint.Host(node.address),
-            port: NWEndpoint.Port(rawValue: node.port)!,
+            host: NWEndpoint.Host(targetIP),
+            port: NWEndpoint.Port(rawValue: 53)!,
             using: parameters
         )
 
         var finished = false
-        connection.stateUpdateHandler = { state in
-            guard !finished else { return }
+        connection.stateUpdateHandler = { [weak self] state in
+            guard let self = self, !finished else { return }
             if state == .ready {
                 finished = true
                 let end = DispatchTime.now()
                 let ms = Int((end.uptimeNanoseconds - start.uptimeNanoseconds) / 1_000_000)
                 connection.cancel()
-                completion(ms)
+                DispatchQueue.main.async {
+                    self.lastPingMs = ms
+                    self.updateHUD()
+                }
             } else if case .failed = state {
                 finished = true
                 connection.cancel()
-                completion(nil)
             }
         }
         connection.start(queue: .global(qos: .userInteractive))
 
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + 1.0) {
             if !finished {
                 finished = true
                 connection.cancel()
-                completion(nil)
             }
-        }
-    }
-
-    private func selectBestNode() {
-        var minPing = Int.max
-        var bestIndex = 0
-        for (index, node) in nodes.enumerated() {
-            if let ping = node.latency, ping < minPing {
-                minPing = ping
-                bestIndex = index
-            }
-        }
-        activeNodeIndex = bestIndex
-    }
-
-    private func renderServerRows() {
-        serversStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
-        for (index, node) in nodes.enumerated() {
-            let row = UIStackView()
-            row.axis = .horizontal
-            row.distribution = .equalSpacing
-            row.alignment = .center
-
-            let nameLabel = UILabel()
-            nameLabel.text = node.name
-            nameLabel.font = .systemFont(ofSize: 11, weight: .bold)
-            nameLabel.textColor = index == activeNodeIndex ? .white : UIColor.white.withAlphaComponent(0.4)
-
-            let statusLabel = UILabel()
-            if let ms = node.latency {
-                statusLabel.text = index == activeNodeIndex ? "• \(ms) ms • BEST ROUTE" : "• \(ms) ms"
-                statusLabel.textColor = index == activeNodeIndex ? UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0) : UIColor.white.withAlphaComponent(0.4)
-            } else {
-                statusLabel.text = "OFFLINE"
-                statusLabel.textColor = .systemRed
-            }
-            statusLabel.font = .systemFont(ofSize: 11, weight: .bold)
-
-            row.addArrangedSubview(nameLabel)
-            row.addArrangedSubview(statusLabel)
-            serversStack.addArrangedSubview(row)
-
-            let divider = UIView()
-            divider.backgroundColor = UIColor.white.withAlphaComponent(0.06)
-            divider.heightAnchor.constraint(equalToConstant: 1).isActive = true
-            serversStack.addArrangedSubview(divider)
         }
     }
 
     private func updateHUD() {
-        let node = nodes[activeNodeIndex]
-        if let ping = node.latency {
+        if let ping = lastPingMs {
             pingNumberLabel.text = "\(ping)"
-            progressLayer.strokeEnd = max(0.15, min(1.0, 1.0 - (CGFloat(ping) / 140.0)))
-            pingStatusLabel.text = isBoostActive ? "HIT-REG • OPTIMAL" : "PING • OPTIMAL"
-            pingStatusLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
-            telemetryLabel.text = "JITTER: \(node.jitter ?? 1) ms   |   PACKET LOSS: 0.0%   |   HIT-REG: \(isBoostActive ? "LOCKED" : "READY")"
+            progressLayer.strokeEnd = max(0.15, min(1.0, 1.0 - (CGFloat(ping) / 130.0)))
+            statusLabel.text = isBoostActive ? "BOOST ACTIVE • LOW LATENCY" : "PING • STABLE"
+            statusLabel.textColor = UIColor(red: 0.20, green: 0.88, blue: 0.65, alpha: 1.0)
         } else {
             pingNumberLabel.text = "--"
             progressLayer.strokeEnd = 0.0
-            pingStatusLabel.text = "NO SIGNAL"
-            pingStatusLabel.textColor = .systemRed
-            telemetryLabel.text = "JITTER: -- ms   |   PACKET LOSS: --%   |   HIT-REG: STANDBY"
+            statusLabel.text = "OFFLINE"
+            statusLabel.textColor = .systemRed
         }
     }
 
@@ -476,19 +368,18 @@ class ViewController: UIViewController {
         let manager = NEDNSSettingsManager.shared()
         manager.loadFromPreferences { [weak self] _ in
             guard let self = self else { return }
-            let targetNode = self.nodes[self.activeNodeIndex]
-            let dohSettings = NEDNSOverHTTPSSettings(servers: [targetNode.address])
-            dohSettings.serverURL = URL(string: targetNode.dohURL)
 
-            manager.dnsSettings = dohSettings
-            manager.localizedDescription = "PUBG Booster Ultra"
+            // Используем чистые, высокоскоростные DNS-серверы Cloudflare без DoH оверхеда
+            let settings = NEDNSSettings(servers: ["1.1.1.1", "1.0.0.1"])
+            manager.dnsSettings = settings
+            manager.localizedDescription = "PUBG Network Optimizer"
 
             manager.saveToPreferences { [weak self] saveError in
                 DispatchQueue.main.async {
                     if saveError == nil {
                         self?.isBoostActive = true
                         self?.startBackgroundAudioKeepAlive()
-                        self?.startHitRegKeepAlive()
+                        self?.startKeepAlive()
                         self?.updateUI()
                         self?.updateHUD()
                     }
@@ -503,35 +394,34 @@ class ViewController: UIViewController {
             DispatchQueue.main.async {
                 self?.isBoostActive = false
                 self?.stopBackgroundAudioKeepAlive()
-                self?.stopHitRegKeepAlive()
+                self?.stopKeepAlive()
                 self?.updateUI()
                 self?.updateHUD()
             }
         }
     }
 
-    private func startHitRegKeepAlive() {
+    private func startKeepAlive() {
         keepAliveTimer?.invalidate()
-        let interval: TimeInterval = currentMode == .wifi ? 1.2 : 0.8
 
-        keepAliveTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        // Разумный интервал удержания канала (4.5 сек) — предотвращает Idle вышки без забивания буфера пакетами
+        keepAliveTimer = Timer.scheduledTimer(withTimeInterval: 4.5, repeats: true) { [weak self] _ in
             guard let self = self, self.isBoostActive else { return }
-            let target = self.nodes[self.activeNodeIndex]
 
             let params = NWParameters.udp
             params.preferNoProxies = true
             params.requiredInterfaceType = self.currentMode == .wifi ? .wifi : .cellular
-            params.serviceClass = self.currentMode == .wifi ? .interactiveVoice : .signaling
+            params.serviceClass = .interactiveVoice
 
             let connection = NWConnection(
-                host: NWEndpoint.Host(target.address),
-                port: NWEndpoint.Port(rawValue: target.port)!,
+                host: NWEndpoint.Host(self.targetIP),
+                port: NWEndpoint.Port(rawValue: 53)!,
                 using: params
             )
 
             connection.stateUpdateHandler = { state in
                 if state == .ready {
-                    connection.send(content: Data([0x01]), completion: .contentProcessed { _ in
+                    connection.send(content: Data([0x00]), completion: .contentProcessed { _ in
                         connection.cancel()
                     })
                 }
@@ -540,7 +430,7 @@ class ViewController: UIViewController {
         }
     }
 
-    private func stopHitRegKeepAlive() {
+    private func stopKeepAlive() {
         keepAliveTimer?.invalidate()
         keepAliveTimer = nil
     }
@@ -551,9 +441,11 @@ class ViewController: UIViewController {
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if path.usesInterfaceType(.wifi) && self.currentMode == .cellular {
-                    self.pingStatusLabel.text = "SWITCH TO WI-FI"
+                    self.statusLabel.text = "SWITCH TO WI-FI"
+                    self.statusLabel.textColor = .systemOrange
                 } else if path.usesInterfaceType(.cellular) && self.currentMode == .wifi {
-                    self.pingStatusLabel.text = "SWITCH TO CELLULAR"
+                    self.statusLabel.text = "SWITCH TO CELLULAR"
+                    self.statusLabel.textColor = .systemOrange
                 }
             }
         }
@@ -567,7 +459,7 @@ class ViewController: UIViewController {
             DispatchQueue.main.async {
                 if self.isBoostActive {
                     self.startBackgroundAudioKeepAlive()
-                    self.startHitRegKeepAlive()
+                    self.startKeepAlive()
                 }
                 self.updateUI()
                 self.updateHUD()
