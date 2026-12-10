@@ -1,4 +1,5 @@
 import UIKit
+import Vision
 import PhotosUI
 
 @main
@@ -13,402 +14,333 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
-// Модели данных
+// MARK: - Модели данных
 enum DietGoal: String, CaseIterable {
-    case cut = "🔥 СУШКА (-400 ккал)"
-    case maintain = "⚖️ ПОДДЕРЖАНИЕ (0 ккал)"
-    case bulk = "💪 НАБОР МАССЫ (+450 ккал)"
+    case bulk = "НАБОР (+450)"
+    case cut = "СУШКА (-400)"
+    case maintain = "ПОДДЕРЖАНИЕ"
 }
 
 struct Meal: Codable {
     let name: String
+    let details: String
     let calories: Int
     let protein: Int
     let fat: Int
     let carbs: Int
-    let imageBase64: String?
+}
+
+struct RecognizedFood {
+    let dishName: String
+    let category: String // "dairy", "fried", "grain", "general"
+    let baseCal100g: Double
+    let baseP100g: Double
+    let baseF100g: Double
+    let baseC100g: Double
+    let defaultGrams: Double
+    let extraParamTitle: String
+    let extraParamDefault: Double
 }
 
 class ViewController: UIViewController, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
 
-    // Пользовательские параметры (по умолчанию)
-    private var weight: Double = 78.0 // кг
-    private var height: Double = 178.0 // см
-    private var age: Int = 24
+    // Опционально: можешь вписать сюда свой бесплатный ключ Google AI Studio (AIza...), 
+    // тогда у всех пользователей заработает ещё и облачный Gemini. Если оставить пустым — работает встроенный Apple Vision AI.
+    private let sharedGeminiKey = ""
+
+    // Параметры пользователя
+    private var weight: Double = 66.0
+    private var height: Double = 176.0
+    private var age: Int = 18
     private var currentGoal: DietGoal = .bulk
 
-    // Расчитанные цели
     private var targetCalories: Int = 2750
-    private var targetProtein: Int = 170
-    private var targetFat: Int = 80
-    private var targetCarbs: Int = 340
+    private var targetProtein: Int = 140
+    private var targetFat: Int = 75
+    private var targetCarbs: Int = 360
 
-    // Съедено за сегодня
     private var meals: [Meal] = []
 
-    // UI элементы
-    private let scrollView = UIScrollView()
-    private let contentView = UIStackView()
-
+    // UI (Minimalist Pure Black)
     private let titleLabel = UILabel()
-    private let targetGoalButton = UIButton(type: .system)
+    private let settingsBtn = UIButton(type: .system)
+    private let goalSegment = UISegmentedControl(items: DietGoal.allCases.map { $0.rawValue })
 
-    // Кольцо и плашка калорий
-    private let statsCard = UIView()
-    private let calRingContainer = UIView()
-    private let ringLayer = CAShapeLayer()
+    private let ringContainer = UIView()
+    private let trackLayer = CAShapeLayer()
     private let progressLayer = CAShapeLayer()
-    private let calNumberLabel = UILabel()
-    private let calTotalLabel = UILabel()
+    private let calValueLabel = UILabel()
+    private let kcalSubLabel = UILabel()
+    private let remainingLabel = UILabel()
 
-    // Индикаторы макросов
-    private let pProgress = UIProgressView(progressViewStyle: .bar)
-    private let fProgress = UIProgressView(progressViewStyle: .bar)
-    private let cProgress = UIProgressView(progressViewStyle: .bar)
-    private let pLabel = UILabel()
-    private let fLabel = UILabel()
-    private let cLabel = UILabel()
+    private let macrosSummaryLabel = UILabel()
 
-    // Блок добавления по фото
-    private let photoCard = UIView()
-    private let photoTitle = UILabel()
     private let cameraBtn = UIButton(type: .system)
     private let galleryBtn = UIButton(type: .system)
     private let manualBtn = UIButton(type: .system)
 
-    // Список приёмов пищи
-    private let mealsHeaderLabel = UILabel()
-    private let mealsStack = UIStackView()
+    private let logHeaderLabel = UILabel()
+    private let tableView = UITableView()
+    private let loaderView = UIActivityIndicatorView(style: .large)
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 0.05, green: 0.05, blue: 0.08, alpha: 1.0)
-        loadData()
+        view.backgroundColor = .black
+        loadSavedState()
         recalculateTargets()
-        setupLayout()
+        setupUI()
         updateUI()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        setupRingPath()
+        drawRing()
     }
 
-    private func loadData() {
-        if let data = UserDefaults.standard.data(forKey: "saved_meals_v1"),
-           let loaded = try? JSONDecoder().decode([Meal].self, from: data) {
-            meals = loaded
+    // MARK: - Сохранение и расчёт норм
+    private func loadSavedState() {
+        if let data = UserDefaults.standard.data(forKey: "kbju_meals_v3"),
+           let saved = try? JSONDecoder().decode([Meal].self, from: data) {
+            meals = saved
         }
+        let w = UserDefaults.standard.double(forKey: "user_weight")
+        if w > 0 { weight = w }
+        let h = UserDefaults.standard.double(forKey: "user_height")
+        if h > 0 { height = h }
+        let a = UserDefaults.standard.integer(forKey: "user_age")
+        if a > 0 { age = a }
     }
 
-    private func saveData() {
+    private func saveMeals() {
         if let data = try? JSONEncoder().encode(meals) {
-            UserDefaults.standard.set(data, forKey: "saved_meals_v1")
+            UserDefaults.standard.set(data, forKey: "kbju_meals_v3")
         }
     }
 
     private func recalculateTargets() {
-        // Формула Миффлина-Сан Жеора для мужчин (базовый обмен)
         let bmr = (10 * weight) + (6.25 * height) - (5 * Double(age)) + 5
-        let tdee = Int(bmr * 1.45) // Средняя активность
+        let tdee = Int(bmr * 1.55)
 
         switch currentGoal {
+        case .bulk:
+            targetCalories = tdee + 450
+            targetProtein = Int(weight * 2.0)
+            targetFat = Int(weight * 1.0)
+            targetCarbs = max(60, (targetCalories - (targetProtein * 4) - (targetFat * 9)) / 4)
         case .cut:
             targetCalories = tdee - 400
-            targetProtein = Int(weight * 2.2) // Повышенный белок на сушке
-            targetFat = Int(weight * 0.9)
+            targetProtein = Int(weight * 2.2)
+            targetFat = Int(weight * 0.85)
             targetCarbs = max(50, (targetCalories - (targetProtein * 4) - (targetFat * 9)) / 4)
         case .maintain:
             targetCalories = tdee
             targetProtein = Int(weight * 1.8)
-            targetFat = Int(weight * 1.0)
-            targetCarbs = (targetCalories - (targetProtein * 4) - (targetFat * 9)) / 4
-        case .bulk:
-            targetCalories = tdee + 450
-            targetProtein = Int(weight * 2.0)
-            targetFat = Int(weight * 1.1)
-            targetCarbs = (targetCalories - (targetProtein * 4) - (targetFat * 9)) / 4
+            targetFat = Int(weight * 0.95)
+            targetCarbs = max(50, (targetCalories - (targetProtein * 4) - (targetFat * 9)) / 4)
         }
     }
 
-    private func setupLayout() {
-        scrollView.translatesAutoresizingMaskIntoConstraints = false
-        contentView.translatesAutoresizingMaskIntoConstraints = false
-        contentView.axis = .vertical
-        contentView.spacing = 14
-
-        view.addSubview(scrollView)
-        scrollView.addSubview(contentView)
-
-        NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            scrollView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-
-            contentView.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 10),
-            contentView.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
-            contentView.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
-            contentView.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: -20),
-            contentView.widthAnchor.constraint(equalTo: scrollView.widthAnchor)
-        ])
-
-        // Заголовок
-        titleLabel.text = "КБЖУ FAST TRACKER"
-        titleLabel.font = .systemFont(ofSize: 20, weight: .black)
+    // MARK: - Интерфейс
+    private func setupUI() {
+        titleLabel.text = "KBJU"
+        titleLabel.font = .systemFont(ofSize: 17, weight: .bold)
         titleLabel.textColor = .white
-        titleLabel.textAlignment = .center
-        contentView.addArrangedSubview(titleLabel)
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(titleLabel)
 
-        // Кнопка выбора цели
-        targetGoalButton.setTitle(currentGoal.rawValue, for: .normal)
-        targetGoalButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .bold)
-        targetGoalButton.setTitleColor(UIColor(red: 1.0, green: 0.57, blue: 0.0, alpha: 1.0), for: .normal)
-        targetGoalButton.backgroundColor = UIColor.white.withAlphaComponent(0.05)
-        targetGoalButton.layer.cornerRadius = 10
-        targetGoalButton.heightAnchor.constraint(equalToConstant: 36).isActive = true
-        targetGoalButton.addTarget(self, action: #selector(changeGoalTapped), for: .touchUpInside)
-        contentView.addArrangedSubview(targetGoalButton)
+        settingsBtn.setTitle("⚙️", for: .normal)
+        settingsBtn.titleLabel?.font = .systemFont(ofSize: 18)
+        settingsBtn.addTarget(self, action: #selector(openSettingsMenu), for: .touchUpInside)
+        settingsBtn.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(settingsBtn)
 
-        // Карточка КБЖУ
-        setupStatsCard()
-        contentView.addArrangedSubview(statsCard)
+        goalSegment.selectedSegmentIndex = 0
+        goalSegment.backgroundColor = UIColor(white: 0.08, alpha: 1.0)
+        goalSegment.selectedSegmentTintColor = UIColor(white: 0.18, alpha: 1.0)
+        goalSegment.setTitleTextAttributes([.foregroundColor: UIColor.gray, .font: UIFont.systemFont(ofSize: 10, weight: .bold)], for: .normal)
+        goalSegment.setTitleTextAttributes([.foregroundColor: UIColor(red: 1.0, green: 0.55, blue: 0.0, alpha: 1.0), .font: UIFont.systemFont(ofSize: 10, weight: .bold)], for: .selected)
+        goalSegment.addTarget(self, action: #selector(goalChanged), for: .valueChanged)
+        goalSegment.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(goalSegment)
 
-        // Карточка фото-сканера
-        setupPhotoCard()
-        contentView.addArrangedSubview(photoCard)
+        ringContainer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(ringContainer)
 
-        // Заголовок приёмов пищи
-        mealsHeaderLabel.text = "СЕГОДНЯШНИЕ БЛЮДА:"
-        mealsHeaderLabel.font = .systemFont(ofSize: 12, weight: .bold)
-        mealsHeaderLabel.textColor = .systemGray
-        contentView.addArrangedSubview(mealsHeaderLabel)
+        calValueLabel.text = "0"
+        calValueLabel.font = .systemFont(ofSize: 44, weight: .light)
+        calValueLabel.textColor = .white
+        calValueLabel.textAlignment = .center
+        calValueLabel.translatesAutoresizingMaskIntoConstraints = false
+        ringContainer.addSubview(calValueLabel)
 
-        mealsStack.axis = .vertical
-        mealsStack.spacing = 8
-        contentView.addArrangedSubview(mealsStack)
-    }
+        kcalSubLabel.text = "ккал"
+        kcalSubLabel.font = .systemFont(ofSize: 13, weight: .regular)
+        kcalSubLabel.textColor = .gray
+        kcalSubLabel.translatesAutoresizingMaskIntoConstraints = false
+        ringContainer.addSubview(kcalSubLabel)
 
-    private func setupStatsCard() {
-        statsCard.backgroundColor = UIColor(white: 0.07, alpha: 1.0)
-        statsCard.layer.cornerRadius = 16
-        statsCard.layer.borderWidth = 1
-        statsCard.layer.borderColor = UIColor.white.withAlphaComponent(0.08).cgColor
+        remainingLabel.text = "осталось 2750 • цель 2750"
+        remainingLabel.font = .systemFont(ofSize: 10, weight: .medium)
+        remainingLabel.textColor = UIColor.white.withAlphaComponent(0.5)
+        remainingLabel.translatesAutoresizingMaskIntoConstraints = false
+        ringContainer.addSubview(remainingLabel)
 
-        calRingContainer.translatesAutoresizingMaskIntoConstraints = false
-        statsCard.addSubview(calRingContainer)
+        macrosSummaryLabel.text = "Б: 0г / 140г  •  У: 0г / 360г  •  Ж: 0г / 75г"
+        macrosSummaryLabel.font = .systemFont(ofSize: 11, weight: .medium)
+        macrosSummaryLabel.textColor = UIColor.white.withAlphaComponent(0.75)
+        macrosSummaryLabel.textAlignment = .center
+        macrosSummaryLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(macrosSummaryLabel)
 
-        calNumberLabel.text = "0"
-        calNumberLabel.font = .systemFont(ofSize: 26, weight: .bold)
-        calNumberLabel.textColor = .white
-        calNumberLabel.textAlignment = .center
-        calNumberLabel.translatesAutoresizingMaskIntoConstraints = false
-        calRingContainer.addSubview(calNumberLabel)
+        let btnStack = UIStackView(arrangedSubviews: [cameraBtn, galleryBtn, manualBtn])
+        btnStack.axis = .horizontal
+        btnStack.distribution = .fillEqually
+        btnStack.spacing = 10
+        btnStack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(btnStack)
 
-        calTotalLabel.text = "из 0 ккал"
-        calTotalLabel.font = .systemFont(ofSize: 10, weight: .medium)
-        calTotalLabel.textColor = .systemGray
-        calTotalLabel.textAlignment = .center
-        calTotalLabel.translatesAutoresizingMaskIntoConstraints = false
-        calRingContainer.addSubview(calTotalLabel)
+        styleMinimalButton(cameraBtn, title: "📷 КАМЕРА", action: #selector(openCamera))
+        styleMinimalButton(galleryBtn, title: "🖼 ГАЛЕРЕЯ", action: #selector(openGallery))
+        styleMinimalButton(manualBtn, title: "✏️ ВРУЧНУЮ", action: #selector(openManualEntry))
 
-        // Правый блок с макросами (БЖУ)
-        let macroStack = UIStackView()
-        macroStack.axis = .vertical
-        macroStack.spacing = 10
-        macroStack.translatesAutoresizingMaskIntoConstraints = false
-        statsCard.addSubview(macroStack)
+        logHeaderLabel.text = "ДНЕВНИК ЗА СЕГОДНЯ"
+        logHeaderLabel.font = .systemFont(ofSize: 10, weight: .bold)
+        logHeaderLabel.textColor = .darkGray
+        logHeaderLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(logHeaderLabel)
 
-        addMacroRow(label: pLabel, progress: pProgress, color: UIColor(red: 0.0, green: 0.9, blue: 0.46, alpha: 1.0), title: "БЕЛОК", to: macroStack)
-        addMacroRow(label: fLabel, progress: fProgress, color: UIColor(red: 0.0, green: 0.8, blue: 1.0, alpha: 1.0), title: "ЖИРЫ", to: macroStack)
-        addMacroRow(label: cLabel, progress: cProgress, color: UIColor(red: 1.0, green: 0.6, blue: 0.0, alpha: 1.0), title: "УГЛЕВОДЫ", to: macroStack)
+        tableView.backgroundColor = .black
+        tableView.separatorColor = UIColor.white.withAlphaComponent(0.08)
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(tableView)
+
+        loaderView.color = .white
+        loaderView.hidesWhenStopped = true
+        loaderView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(loaderView)
 
         NSLayoutConstraint.activate([
-            calRingContainer.leadingAnchor.constraint(equalTo: statsCard.leadingAnchor, constant: 14),
-            calRingContainer.topAnchor.constraint(equalTo: statsCard.topAnchor, constant: 14),
-            calRingContainer.bottomAnchor.constraint(equalTo: statsCard.bottomAnchor, constant: -14),
-            calRingContainer.widthAnchor.constraint(equalToConstant: 100),
-            calRingContainer.heightAnchor.constraint(equalToConstant: 100),
+            titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
+            titleLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 
-            calNumberLabel.centerXAnchor.constraint(equalTo: calRingContainer.centerXAnchor),
-            calNumberLabel.centerYAnchor.constraint(equalTo: calRingContainer.centerYAnchor, constant: -6),
+            settingsBtn.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            settingsBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
 
-            calTotalLabel.centerXAnchor.constraint(equalTo: calRingContainer.centerXAnchor),
-            calTotalLabel.topAnchor.constraint(equalTo: calNumberLabel.bottomAnchor, constant: 2),
+            goalSegment.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 16),
+            goalSegment.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            goalSegment.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            goalSegment.heightAnchor.constraint(equalToConstant: 34),
 
-            macroStack.leadingAnchor.constraint(equalTo: calRingContainer.trailingAnchor, constant: 16),
-            macroStack.trailingAnchor.constraint(equalTo: statsCard.trailingAnchor, constant: -14),
-            macroStack.centerYAnchor.constraint(equalTo: statsCard.centerYAnchor)
+            ringContainer.topAnchor.constraint(equalTo: goalSegment.bottomAnchor, constant: 24),
+            ringContainer.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            ringContainer.widthAnchor.constraint(equalToConstant: 210),
+            ringContainer.heightAnchor.constraint(equalToConstant: 210),
+
+            calValueLabel.centerXAnchor.constraint(equalTo: ringContainer.centerXAnchor),
+            calValueLabel.centerYAnchor.constraint(equalTo: ringContainer.centerYAnchor, constant: -12),
+
+            kcalSubLabel.topAnchor.constraint(equalTo: calValueLabel.bottomAnchor, constant: 2),
+            kcalSubLabel.centerXAnchor.constraint(equalTo: ringContainer.centerXAnchor),
+
+            remainingLabel.topAnchor.constraint(equalTo: kcalSubLabel.bottomAnchor, constant: 6),
+            remainingLabel.centerXAnchor.constraint(equalTo: ringContainer.centerXAnchor),
+
+            macrosSummaryLabel.topAnchor.constraint(equalTo: ringContainer.bottomAnchor, constant: 18),
+            macrosSummaryLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            macrosSummaryLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+
+            btnStack.topAnchor.constraint(equalTo: macrosSummaryLabel.bottomAnchor, constant: 22),
+            btnStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            btnStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            btnStack.heightAnchor.constraint(equalToConstant: 44),
+
+            logHeaderLabel.topAnchor.constraint(equalTo: btnStack.bottomAnchor, constant: 24),
+            logHeaderLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+
+            tableView.topAnchor.constraint(equalTo: logHeaderLabel.bottomAnchor, constant: 8),
+            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 12),
+            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            tableView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+
+            loaderView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            loaderView.centerYAnchor.constraint(equalTo: view.centerYAnchor)
         ])
     }
 
-    private func addMacroRow(label: UILabel, progress: UIProgressView, color: UIColor, title: String, to stack: UIStackView) {
-        let row = UIStackView()
-        row.axis = .vertical
-        row.spacing = 3
-
-        let topRow = UIStackView()
-        topRow.axis = .horizontal
-        topRow.distribution = .equalSpacing
-
-        let tLabel = UILabel()
-        tLabel.text = title
-        tLabel.font = .systemFont(ofSize: 8, weight: .black)
-        tLabel.textColor = .systemGray
-
-        label.font = .systemFont(ofSize: 11, weight: .bold)
-        label.textColor = .white
-
-        topRow.addArrangedSubview(tLabel)
-        topRow.addArrangedSubview(label)
-
-        progress.trackTintColor = UIColor.white.withAlphaComponent(0.08)
-        progress.progressTintColor = color
-        progress.layer.cornerRadius = 3
-        progress.clipsToBounds = true
-        progress.heightAnchor.constraint(equalToConstant: 6).isActive = true
-
-        row.addArrangedSubview(topRow)
-        row.addArrangedSubview(progress)
-        stack.addArrangedSubview(row)
+    private func styleMinimalButton(_ btn: UIButton, title: String, action: Selector) {
+        btn.setTitle(title, for: .normal)
+        btn.titleLabel?.font = .systemFont(ofSize: 11, weight: .bold)
+        btn.setTitleColor(.white, for: .normal)
+        btn.backgroundColor = UIColor(white: 0.08, alpha: 1.0)
+        btn.layer.cornerRadius = 12
+        btn.layer.borderWidth = 1
+        btn.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
+        btn.addTarget(self, action: action, for: .touchUpInside)
     }
 
-    private func setupRingPath() {
-        let center = CGPoint(x: 50, y: 50)
-        let radius: CGFloat = 42
-        let path = UIBezierPath(arcCenter: center, radius: radius, startAngle: -.pi * 0.5, endAngle: .pi * 1.5, clockwise: true)
+    private func drawRing() {
+        let center = CGPoint(x: 105, y: 105)
+        let path = UIBezierPath(arcCenter: center, radius: 95, startAngle: -.pi * 0.75, endAngle: .pi * 0.75, clockwise: true)
 
-        ringLayer.path = path.cgPath
-        ringLayer.strokeColor = UIColor.white.withAlphaComponent(0.06).cgColor
-        ringLayer.fillColor = UIColor.clear.cgColor
-        ringLayer.lineWidth = 6
-        if ringLayer.superlayer == nil {
-            calRingContainer.layer.addSublayer(ringLayer)
-        }
+        trackLayer.path = path.cgPath
+        trackLayer.strokeColor = UIColor.white.withAlphaComponent(0.12).cgColor
+        trackLayer.fillColor = UIColor.clear.cgColor
+        trackLayer.lineWidth = 3
+        trackLayer.lineCap = .round
+        if trackLayer.superlayer == nil { ringContainer.layer.addSublayer(trackLayer) }
 
         progressLayer.path = path.cgPath
-        progressLayer.strokeColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0).cgColor
+        progressLayer.strokeColor = UIColor.white.cgColor
         progressLayer.fillColor = UIColor.clear.cgColor
-        progressLayer.lineWidth = 6
+        progressLayer.lineWidth = 3
         progressLayer.lineCap = .round
-        progressLayer.strokeEnd = 0.0
-        if progressLayer.superlayer == nil {
-            calRingContainer.layer.addSublayer(progressLayer)
-        }
+        if progressLayer.superlayer == nil { ringContainer.layer.addSublayer(progressLayer) }
     }
 
-    private func setupPhotoCard() {
-        photoCard.backgroundColor = UIColor(red: 0.08, green: 0.09, blue: 0.14, alpha: 1.0)
-        photoCard.layer.cornerRadius = 16
-        photoCard.layer.borderWidth = 1
-        photoCard.layer.borderColor = UIColor(red: 0.0, green: 0.9, blue: 0.46, alpha: 0.2).cgColor
-
-        photoTitle.text = "📸 AI ФОТО-РАСЧЁТ ЕДЫ"
-        photoTitle.font = .systemFont(ofSize: 12, weight: .black)
-        photoTitle.textColor = UIColor(red: 0.0, green: 0.9, blue: 0.46, alpha: 1.0)
-        photoTitle.textAlignment = .center
-        photoTitle.translatesAutoresizingMaskIntoConstraints = false
-        photoCard.addSubview(photoTitle)
-
-        let desc = UILabel()
-        desc.text = "Сделай фото блюда — AI моментально определит КБЖУ"
-        desc.font = .systemFont(ofSize: 10, weight: .medium)
-        desc.textColor = .lightGray
-        desc.textAlignment = .center
-        desc.translatesAutoresizingMaskIntoConstraints = false
-        photoCard.addSubview(desc)
-
-        let btnsRow = UIStackView(arrangedSubviews: [cameraBtn, galleryBtn])
-        btnsRow.axis = .horizontal
-        btnsRow.distribution = .fillEqually
-        btnsRow.spacing = 10
-        btnsRow.translatesAutoresizingMaskIntoConstraints = false
-        photoCard.addSubview(btnsRow)
-
-        cameraBtn.setTitle("📷 КАМЕРА", for: .normal)
-        cameraBtn.titleLabel?.font = .systemFont(ofSize: 11, weight: .bold)
-        cameraBtn.backgroundColor = UIColor(red: 0.0, green: 0.8, blue: 0.4, alpha: 1.0)
-        cameraBtn.setTitleColor(.black, for: .normal)
-        cameraBtn.layer.cornerRadius = 12
-        cameraBtn.heightAnchor.constraint(equalToConstant: 40).isActive = true
-        cameraBtn.addTarget(self, action: #selector(cameraTapped), for: .touchUpInside)
-
-        galleryBtn.setTitle("🖼 ГАЛЕРЕЯ", for: .normal)
-        galleryBtn.titleLabel?.font = .systemFont(ofSize: 11, weight: .bold)
-        galleryBtn.backgroundColor = UIColor.white.withAlphaComponent(0.08)
-        galleryBtn.setTitleColor(.white, for: .normal)
-        galleryBtn.layer.cornerRadius = 12
-        galleryBtn.heightAnchor.constraint(equalToConstant: 40).isActive = true
-        galleryBtn.addTarget(self, action: #selector(galleryTapped), for: .touchUpInside)
-
-        manualBtn.setTitle("✏️ ВВЕСТИ ВРУЧНУЮ (БЫСТРЫЙ ВВОД)", for: .normal)
-        manualBtn.titleLabel?.font = .systemFont(ofSize: 10, weight: .bold)
-        manualBtn.setTitleColor(.lightGray, for: .normal)
-        manualBtn.backgroundColor = UIColor.white.withAlphaComponent(0.04)
-        manualBtn.layer.cornerRadius = 10
-        manualBtn.heightAnchor.constraint(equalToConstant: 34).isActive = true
-        manualBtn.addTarget(self, action: #selector(manualAddTapped), for: .touchUpInside)
-        manualBtn.translatesAutoresizingMaskIntoConstraints = false
-        photoCard.addSubview(manualBtn)
-
-        NSLayoutConstraint.activate([
-            photoTitle.topAnchor.constraint(equalTo: photoCard.topAnchor, constant: 14),
-            photoTitle.centerXAnchor.constraint(equalTo: photoCard.centerXAnchor),
-
-            desc.topAnchor.constraint(equalTo: photoTitle.bottomAnchor, constant: 3),
-            desc.centerXAnchor.constraint(equalTo: photoCard.centerXAnchor),
-
-            btnsRow.topAnchor.constraint(equalTo: desc.bottomAnchor, constant: 12),
-            btnsRow.leadingAnchor.constraint(equalTo: photoCard.leadingAnchor, constant: 14),
-            btnsRow.trailingAnchor.constraint(equalTo: photoCard.trailingAnchor, constant: -14),
-
-            manualBtn.topAnchor.constraint(equalTo: btnsRow.bottomAnchor, constant: 10),
-            manualBtn.leadingAnchor.constraint(equalTo: photoCard.leadingAnchor, constant: 14),
-            manualBtn.trailingAnchor.constraint(equalTo: photoCard.trailingAnchor, constant: -14),
-            manualBtn.bottomAnchor.constraint(equalTo: photoCard.bottomAnchor, constant: -12)
-        ])
+    @objc private func goalChanged() {
+        currentGoal = DietGoal.allCases[goalSegment.selectedSegmentIndex]
+        recalculateTargets()
+        updateUI()
     }
 
-    @objc private func changeGoalTapped() {
-        let alert = UIAlertController(title: "Выбери цель питания", message: "Настройки веса и КБЖУ пересчитаются автоматически", preferredStyle: .actionSheet)
-        for goal in DietGoal.allCases {
-            alert.addAction(UIAlertAction(title: goal.rawValue, style: .default) { [weak self] _ in
-                self?.currentGoal = goal
-                self?.targetGoalButton.setTitle(goal.rawValue, for: .normal)
-                self?.recalculateTargets()
-                self?.updateUI()
-            })
-        }
-        alert.addAction(UIAlertAction(title: "Настроить параметры (Вес/Рост)", style: .default) { [weak self] _ in
-            self?.promptUserParams()
+    // MARK: - Настройки параметров тела
+    @objc private func openSettingsMenu() {
+        let alert = UIAlertController(title: "Параметры и дневник", message: "Встроенный Vision AI активен для всех пользователей бесплатно", preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: "⚖️ Мои параметры (Вес / Рост / Возраст)", style: .default) { [weak self] _ in
+            self?.promptBodyParams()
         })
-        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
-        present(alert, animated: true)
-    }
-
-    private func promptUserParams() {
-        let alert = UIAlertController(title: "Твои параметры", message: "Введите текущие данные", preferredStyle: .alert)
-        alert.addTextField { $0.placeholder = "Вес (кг), например: 78"; $0.keyboardType = .decimalPad }
-        alert.addTextField { $0.placeholder = "Рост (см), например: 178"; $0.keyboardType = .numberPad }
-        alert.addTextField { $0.placeholder = "Возраст, например: 24"; $0.keyboardType = .numberPad }
-
-        alert.addAction(UIAlertAction(title: "Сохранить", style: .default) { [weak self] _ in
-            guard let wStr = alert.textFields?[0].text, let w = Double(wStr),
-                  let hStr = alert.textFields?[1].text, let h = Double(hStr),
-                  let aStr = alert.textFields?[2].text, let a = Int(aStr) else { return }
-            self?.weight = w
-            self?.height = h
-            self?.age = a
-            self?.recalculateTargets()
+        alert.addAction(UIAlertAction(title: "🗑 Очистить дневник за сегодня", style: .destructive) { [weak self] _ in
+            self?.meals.removeAll()
+            self?.saveMeals()
             self?.updateUI()
         })
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         present(alert, animated: true)
     }
 
-    @objc private func cameraTapped() {
+    private func promptBodyParams() {
+        let alert = UIAlertController(title: "Параметры тела", message: "Текущие: \(Int(weight)) кг, \(Int(height)) см, \(age) лет", preferredStyle: .alert)
+        alert.addTextField { $0.placeholder = "Вес (кг)"; $0.text = "\(Int(self.weight))"; $0.keyboardType = .decimalPad }
+        alert.addTextField { $0.placeholder = "Рост (см)"; $0.text = "\(Int(self.height))"; $0.keyboardType = .numberPad }
+        alert.addTextField { $0.placeholder = "Возраст"; $0.text = "\(self.age)"; $0.keyboardType = .numberPad }
+        alert.addAction(UIAlertAction(title: "Пересчитать", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            if let w = Double(alert.textFields?[0].text ?? ""), w > 30 { self.weight = w; UserDefaults.standard.set(w, forKey: "user_weight") }
+            if let h = Double(alert.textFields?[1].text ?? ""), h > 100 { self.height = h; UserDefaults.standard.set(h, forKey: "user_height") }
+            if let a = Int(alert.textFields?[2].text ?? ""), a > 10 { self.age = a; UserDefaults.standard.set(a, forKey: "user_age") }
+            self.recalculateTargets()
+            self.updateUI()
+        })
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        present(alert, animated: true)
+    }
+
+    // MARK: - Камера / Галерея
+    @objc private func openCamera() {
         guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            simulateAIScan(mealName: "Стейк из лосося с рисом и авокадо")
+            openGallery()
             return
         }
         let picker = UIImagePickerController()
@@ -417,7 +349,7 @@ class ViewController: UIViewController, UIImagePickerControllerDelegate, UINavig
         present(picker, animated: true)
     }
 
-    @objc private func galleryTapped() {
+    @objc private func openGallery() {
         let picker = UIImagePickerController()
         picker.sourceType = .photoLibrary
         picker.delegate = self
@@ -425,175 +357,320 @@ class ViewController: UIViewController, UIImagePickerControllerDelegate, UINavig
     }
 
     func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
-        picker.dismiss(animated: true) { [weak self] in
-            // Симуляция умного AI-сканера при получении фото
-            let mealOptions = [
-                "Куриная грудка с гречкой и овощами",
-                "Овсянка на молоке с бананом и арахисовой пастой",
-                "Стейк из лосося с бурым рисом",
-                "Творог 5% с ягодами и орехами",
-                "Яичница из 3 яиц с тостами и авокадо",
-                "Макароны с говяжьим фаршем"
-            ]
-            self?.simulateAIScan(mealName: mealOptions.randomElement() ?? "Сбалансированное блюдо")
+        picker.dismiss(animated: true)
+        guard let image = info[.originalImage] as? UIImage else { return }
+        if !sharedGeminiKey.isEmpty {
+            analyzeWithGeminiCloud(image)
+        } else {
+            analyzeWithBuiltInAppleVision(image)
         }
     }
 
-    private func simulateAIScan(mealName: String) {
-        // Умная генерация КБЖУ в зависимости от блюда
-        var p = 32, f = 14, c = 48, cal = 450
-        if mealName.contains("Куриная") {
-            p = 42; f = 8; c = 45; cal = 420
-        } else if mealName.contains("Овсянка") {
-            p = 16; f = 12; c = 64; cal = 430
-        } else if mealName.contains("лосося") {
-            p = 38; f = 22; c = 38; cal = 505
-        } else if mealName.contains("Творог") {
-            p = 34; f = 10; c = 18; cal = 298
-        } else if mealName.contains("Яичница") {
-            p = 24; f = 26; c = 32; cal = 460
+    // MARK: - 1. Встроенный бесплатный Apple Vision AI (работает локально на iPhone без ключей и интернета)
+    private func analyzeWithBuiltInAppleVision(_ image: UIImage) {
+        guard let cgImage = image.cgImage else { return }
+        loaderView.startAnimating()
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var detectedLabels: [String] = []
+            var detectedText: String = ""
+
+            // Классификация изображения встроенной нейросетью iOS
+            let classifyRequest = VNClassifyImageRequest()
+            // Распознавание текста на упаковке (если сфоткана пачка творога/батончика)
+            let textRequest = VNRecognizeTextRequest()
+            textRequest.recognitionLanguages = ["ru-RU", "en-US"]
+
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            try? handler.perform([classifyRequest, textRequest])
+
+            if let observations = classifyRequest.results {
+                detectedLabels = observations.prefix(6).map { $0.identifier.lowercased() }
+            }
+            if let textObs = textRequest.results {
+                detectedText = textObs.compactMap { $0.topCandidates(1).first?.string.lowercased() }.joined(separator: " ")
+            }
+
+            let combined = (detectedLabels.joined(separator: " ") + " " + detectedText)
+            let matchedFood = self?.mapVisionToSmartFood(tags: combined)
+
+            DispatchQueue.main.async {
+                self?.loaderView.stopAnimating()
+                if let food = matchedFood {
+                    self?.presentSmartClarificationModal(food: food)
+                }
+            }
+        }
+    }
+
+    private func mapVisionToSmartFood(tags: String) -> RecognizedFood {
+        // 1. Творог / молочка
+        if tags.contains("творог") || tags.contains("cottage") || tags.contains("yogurt") || tags.contains("dairy") || tags.contains("cheese") || tags.contains("milk") || tags.contains("cream") {
+            let name = tags.contains("сыр") || tags.contains("cheese") ? "Сыр / Творожный продукт" : "Творог"
+            return RecognizedFood(
+                dishName: name, category: "dairy",
+                baseCal100g: 121, baseP100g: 17.2, baseF100g: 5.0, baseC100g: 1.8,
+                defaultGrams: 200, extraParamTitle: "Процент жирности (%)", extraParamDefault: 5
+            )
+        }
+        // 2. Колбаски / сосиски / жареное мясо
+        if tags.contains("sausage") || tags.contains("hot_dog") || tags.contains("колбас") || tags.contains("сосис") || tags.contains("bacon") || tags.contains("meat") || tags.contains("steak") || tags.contains("pork") || tags.contains("beef") {
+            let name = (tags.contains("sausage") || tags.contains("колбас") || tags.contains("сосис")) ? "Жареные колбаски / сосиски" : "Жареное мясо"
+            return RecognizedFood(
+                dishName: name, category: "fried",
+                baseCal100g: 265, baseP100g: 14.5, baseF100g: 22.0, baseC100g: 1.5,
+                defaultGrams: 180, extraParamTitle: "Сколько масла добавляли (г)", extraParamDefault: 10
+            )
+        }
+        // 3. Яичница / омлет
+        if tags.contains("egg") || tags.contains("omelet") || tags.contains("яйц") || tags.contains("яичн") {
+            return RecognizedFood(
+                dishName: "Яичница / Омлет", category: "fried",
+                baseCal100g: 157, baseP100g: 12.7, baseF100g: 11.5, baseC100g: 0.7,
+                defaultGrams: 180, extraParamTitle: "Масло при жарке (г)", extraParamDefault: 10
+            )
+        }
+        // 4. Курица / птица
+        if tags.contains("chicken") || tags.contains("poultry") || tags.contains("куриц") || tags.contains("филе") || tags.contains("индейк") {
+            return RecognizedFood(
+                dishName: "Куриное филе / грудка", category: "fried",
+                baseCal100g: 165, baseP100g: 23.0, baseF100g: 3.5, baseC100g: 0.0,
+                defaultGrams: 200, extraParamTitle: "Масло при готовке (г)", extraParamDefault: 5
+            )
+        }
+        // 5. Каши / макароны / рис / гарнир
+        if tags.contains("pasta") || tags.contains("rice") || tags.contains("grain") || tags.contains("oatmeal") || tags.contains("porridge") || tags.contains("макарон") || tags.contains("греч") || tags.contains("овсян") || tags.contains("рис") {
+            return RecognizedFood(
+                dishName: "Каша / Гарнир (готовый)", category: "grain",
+                baseCal100g: 130, baseP100g: 4.0, baseF100g: 1.5, baseC100g: 25.0,
+                defaultGrams: 250, extraParamTitle: "Сливочное масло / соус (г)", extraParamDefault: 5
+            )
+        }
+        // 6. Универсальное блюдо, если объект не попал в узкую категорию
+        return RecognizedFood(
+            dishName: "Блюдо с фото", category: "general",
+            baseCal100g: 185, baseP100g: 14.0, baseF100g: 8.5, baseC100g: 15.0,
+            defaultGrams: 250, extraParamTitle: "Масло или соус при готовке (г)", extraParamDefault: 5
+        )
+    }
+
+    // MARK: - 2. Облачный Gemini (если вписан общий ключ в коде)
+    private func analyzeWithGeminiCloud(_ image: UIImage) {
+        loaderView.startAnimating()
+        let resized = resizeImage(image: image, targetSize: CGSize(width: 512, height: 512))
+        guard let base64 = resized.jpegData(compressionQuality: 0.75)?.base64EncodedString(),
+              let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=\(sharedGeminiKey)") else {
+            analyzeWithBuiltInAppleVision(image)
+            return
         }
 
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let prompt = """
+        Определи блюдо на фото. Верни строго JSON:
+        {"dish_name":"название","category":"dairy или fried или general","base_cal_100g":150,"base_p_100g":15,"base_f_100g":5,"base_c_100g":10,"estimated_grams":200,"extra_param_title":"Процент жирности (%) или Масло при жарке (г)","extra_param_default":5}
+        """
+
+        let payload: [String: Any] = [
+            "contents": [["parts": [["text": prompt], ["inline_data": ["mime_type": "image/jpeg", "data": base64]]]]],
+            "generationConfig": ["temperature": 0.1, "response_mime_type": "application/json"]
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+
+        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+            DispatchQueue.main.async {
+                self?.loaderView.stopAnimating()
+                guard let data = data,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let candidates = json["candidates"] as? [[String: Any]],
+                      let content = candidates.first?["content"] as? [String: Any],
+                      let parts = content["parts"] as? [[String: Any]],
+                      let text = parts.first?["text"] as? String,
+                      let textData = text.data(using: .utf8),
+                      let dict = try? JSONSerialization.jsonObject(with: textData) as? [String: Any] else {
+                    self?.analyzeWithBuiltInAppleVision(image)
+                    return
+                }
+
+                let food = RecognizedFood(
+                    dishName: dict["dish_name"] as? String ?? "Блюдо",
+                    category: dict["category"] as? String ?? "general",
+                    baseCal100g: dict["base_cal_100g"] as? Double ?? 160,
+                    baseP100g: dict["base_p_100g"] as? Double ?? 14,
+                    baseF100g: dict["base_f_100g"] as? Double ?? 7,
+                    baseC100g: dict["base_c_100g"] as? Double ?? 12,
+                    defaultGrams: dict["estimated_grams"] as? Double ?? 200,
+                    extraParamTitle: dict["extra_param_title"] as? String ?? "Масло / соус (г)",
+                    extraParamDefault: dict["extra_param_default"] as? Double ?? 5
+                )
+                self?.presentSmartClarificationModal(food: food)
+            }
+        }.resume()
+    }
+
+    // MARK: - Умное окно уточнения параметров (Граммы + Жирность / Масло)
+    private func presentSmartClarificationModal(food: RecognizedFood) {
         let alert = UIAlertController(
-            title: "🥗 AI РАСПОЗНАЛ БЛЮДО!",
-            message: "\(mealName)\n\nБелки: \(p)г  •  Жиры: \(f)г  •  Углеводы: \(c)г\nКалорийность: \(cal) ккал",
+            title: "Распознано: \(food.dishName)",
+            message: "Уточни параметры для точного расчёта:",
             preferredStyle: .alert
         )
-        alert.addAction(UIAlertAction(title: "Добавить в дневник", style: .default) { [weak self] _ in
-            let newMeal = Meal(name: mealName, calories: cal, protein: p, fat: f, carbs: c, imageBase64: nil)
-            self?.meals.append(newMeal)
-            self?.saveData()
-            self?.updateUI()
+
+        alert.addTextField { tf in
+            tf.placeholder = "Название блюда"
+            tf.text = food.dishName
+        }
+
+        alert.addTextField { tf in
+            tf.placeholder = "Сколько грамм (порция)"
+            tf.text = "\(Int(food.defaultGrams))"
+            tf.keyboardType = .decimalPad
+        }
+
+        alert.addTextField { tf in
+            tf.placeholder = food.extraParamTitle
+            tf.text = "\(Int(food.extraParamDefault))"
+            tf.keyboardType = .decimalPad
+        }
+
+        alert.addAction(UIAlertAction(title: "Рассчитать и добавить", style: .default) { [weak self] _ in
+            guard let self = self else { return }
+            let finalName = alert.textFields?[0].text?.isEmpty == false ? alert.textFields![0].text! : food.dishName
+            let grams = Double(alert.textFields?[1].text ?? "") ?? food.defaultGrams
+            let extraVal = Double(alert.textFields?[2].text ?? "") ?? food.extraParamDefault
+            let ratio = grams / 100.0
+
+            var finalP = food.baseP100g * ratio
+            var finalF = food.baseF100g * ratio
+            var finalC = food.baseC100g * ratio
+            var finalCal = food.baseCal100g * ratio
+            var detailNote = "\(Int(grams))г"
+
+            if food.category == "dairy" {
+                // Точный расчёт жиров по проценту жирности творога/молочки
+                finalF = grams * (extraVal / 100.0)
+                finalCal = (finalP * 4.0) + (finalF * 9.0) + (finalC * 4.0)
+                detailNote = "\(Int(grams))г • \(Int(extraVal))% жирн."
+            } else if food.category == "fried" || food.category == "grain" || food.category == "general" {
+                // Прибавляем масло при жарке/готовке (1г масла = 1г жира = 9 ккал)
+                if extraVal > 0 {
+                    finalF += extraVal
+                    finalCal += (extraVal * 9.0)
+                    detailNote = "\(Int(grams))г • масло \(Int(extraVal))г"
+                }
+            }
+
+            let meal = Meal(
+                name: finalName,
+                details: detailNote,
+                calories: Int(round(finalCal)),
+                protein: Int(round(finalP)),
+                fat: Int(round(finalF)),
+                carbs: Int(round(finalC))
+            )
+            self.meals.append(meal)
+            self.saveMeals()
+            self.updateUI()
         })
-        alert.addAction(UIAlertAction(title: "Изменить вес / КБЖУ", style: .default) { [weak self] _ in
-            self?.promptManualEdit(name: mealName, p: p, f: f, c: c, cal: cal)
-        })
+
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         present(alert, animated: true)
     }
 
-    @objc private func manualAddTapped() {
-        promptManualEdit(name: "", p: 25, f: 10, c: 40, cal: 350)
-    }
-
-    private func promptManualEdit(name: String, p: Int, f: Int, c: Int, cal: Int) {
-        let alert = UIAlertController(title: "Добавить блюдо вручную", message: "Укажи название и КБЖУ", preferredStyle: .alert)
-        alert.addTextField { $0.placeholder = "Название блюда"; $0.text = name }
-        alert.addTextField { $0.placeholder = "Калории (ккал)"; $0.text = "\(cal)"; $0.keyboardType = .numberPad }
-        alert.addTextField { $0.placeholder = "Белки (г)"; $0.text = "\(p)"; $0.keyboardType = .numberPad }
-        alert.addTextField { $0.placeholder = "Жиры (г)"; $0.text = "\(f)"; $0.keyboardType = .numberPad }
-        alert.addTextField { $0.placeholder = "Углеводы (г)"; $0.text = "\(c)"; $0.keyboardType = .numberPad }
+    @objc private func openManualEntry() {
+        let alert = UIAlertController(title: "Быстрый ввод", message: "Введи название и КБЖУ", preferredStyle: .alert)
+        alert.addTextField { $0.placeholder = "Блюдо (например: Овсянка на молоке)" }
+        alert.addTextField { $0.placeholder = "Ккал"; $0.keyboardType = .numberPad }
+        alert.addTextField { $0.placeholder = "Белки (г)"; $0.keyboardType = .numberPad }
+        alert.addTextField { $0.placeholder = "Жиры (г)"; $0.keyboardType = .numberPad }
+        alert.addTextField { $0.placeholder = "Углеводы (г)"; $0.keyboardType = .numberPad }
 
         alert.addAction(UIAlertAction(title: "Добавить", style: .default) { [weak self] _ in
-            guard let nameStr = alert.textFields?[0].text, !nameStr.isEmpty,
-                  let calStr = alert.textFields?[1].text, let calVal = Int(calStr),
-                  let pStr = alert.textFields?[2].text, let pVal = Int(pStr),
-                  let fStr = alert.textFields?[3].text, let fVal = Int(fStr),
-                  let cStr = alert.textFields?[4].text, let cVal = Int(cStr) else { return }
+            guard let name = alert.textFields?[0].text, !name.isEmpty,
+                  let cal = Int(alert.textFields?[1].text ?? "") else { return }
+            let p = Int(alert.textFields?[2].text ?? "") ?? 0
+            let f = Int(alert.textFields?[3].text ?? "") ?? 0
+            let c = Int(alert.textFields?[4].text ?? "") ?? 0
 
-            let newMeal = Meal(name: nameStr, calories: calVal, protein: pVal, fat: fVal, carbs: cVal, imageBase64: nil)
-            self?.meals.append(newMeal)
-            self?.saveData()
+            self?.meals.append(Meal(name: name, details: "ручной ввод", calories: cal, protein: p, fat: f, carbs: c))
+            self?.saveMeals()
             self?.updateUI()
         })
         alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         present(alert, animated: true)
     }
 
+    private func resizeImage(image: UIImage, targetSize: CGSize) -> UIImage {
+        let size = image.size
+        let widthRatio  = targetSize.width  / size.width
+        let heightRatio = targetSize.height / size.height
+        let newSize = widthRatio > heightRatio
+            ? CGSize(width: size.width * heightRatio, height: size.height * heightRatio)
+            : CGSize(width: size.width * widthRatio,  height: size.height * widthRatio)
+        UIGraphicsBeginImageContextWithOptions(newSize, false, 1.0)
+        image.draw(in: CGRect(origin: .zero, size: newSize))
+        let newImage = UIGraphicsGetImageFromCurrentImageContext()
+        UIGraphicsEndImageContext()
+        return newImage ?? image
+    }
+
+    // MARK: - Обновление экрана
     private func updateUI() {
         let totalCal = meals.reduce(0) { $0 + $1.calories }
         let totalP = meals.reduce(0) { $0 + $1.protein }
         let totalF = meals.reduce(0) { $0 + $1.fat }
         let totalC = meals.reduce(0) { $0 + $1.carbs }
 
-        // Обновление калорий и кольца
-        calNumberLabel.text = "\(totalCal)"
-        calTotalLabel.text = "из \(targetCalories) ккал"
-        let ringRatio = CGFloat(totalCal) / CGFloat(targetCalories)
-        progressLayer.strokeEnd = max(0.0, min(1.0, ringRatio))
+        calValueLabel.text = "\(totalCal)"
+        let left = max(0, targetCalories - totalCal)
+        remainingLabel.text = "осталось \(left) • цель \(targetCalories)"
 
-        // Макросы
-        pLabel.text = "\(totalP)г / \(targetProtein)г"
-        fLabel.text = "\(totalF)г / \(targetFat)г"
-        cLabel.text = "\(totalC)г / \(targetCarbs)г"
+        let ratio = CGFloat(totalCal) / CGFloat(max(1, targetCalories))
+        progressLayer.strokeEnd = min(1.0, max(0.0, ratio))
+        progressLayer.strokeColor = totalCal > targetCalories ? UIColor.systemOrange.cgColor : UIColor.white.cgColor
 
-        pProgress.setProgress(Float(totalP) / Float(targetProtein), animated: true)
-        fProgress.setProgress(Float(totalF) / Float(targetFat), animated: true)
-        cProgress.setProgress(Float(totalC) / Float(targetCarbs), animated: true)
+        macrosSummaryLabel.text = "Б: \(totalP)г / \(targetProtein)г  •  У: \(totalC)г / \(targetCarbs)г  •  Ж: \(totalF)г / \(targetFat)г"
+        tableView.reloadData()
+    }
+}
 
-        // Список приёмов пищи
-        mealsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-
-        if meals.isEmpty {
-            let emptyLabel = UILabel()
-            emptyLabel.text = "Дневник пуст. Добавь первое блюдо!"
-            emptyLabel.font = .systemFont(ofSize: 11, weight: .medium)
-            emptyLabel.textColor = .darkGray
-            emptyLabel.textAlignment = .center
-            mealsStack.addArrangedSubview(emptyLabel)
-        } else {
-            for (index, meal) in meals.enumerated().reversed() {
-                let card = UIView()
-                card.backgroundColor = UIColor(white: 0.06, alpha: 1.0)
-                card.layer.cornerRadius = 10
-                card.layer.borderWidth = 1
-                card.layer.borderColor = UIColor.white.withAlphaComponent(0.04).cgColor
-
-                let nameLabel = UILabel()
-                nameLabel.text = meal.name
-                nameLabel.font = .systemFont(ofSize: 12, weight: .bold)
-                nameLabel.textColor = .white
-
-                let macroSub = UILabel()
-                macroSub.text = "Б: \(meal.protein)г  •  Ж: \(meal.fat)г  •  У: \(meal.carbs)г"
-                macroSub.font = .systemFont(ofSize: 10, weight: .medium)
-                macroSub.textColor = .lightGray
-
-                let calBadge = UILabel()
-                calBadge.text = "\(meal.calories) ккал"
-                calBadge.font = .systemFont(ofSize: 11, weight: .black)
-                calBadge.textColor = UIColor(red: 1.0, green: 0.45, blue: 0.0, alpha: 1.0)
-
-                let delBtn = UIButton(type: .system)
-                delBtn.setTitle("✕", for: .normal)
-                delBtn.setTitleColor(.systemRed, for: .normal)
-                delBtn.titleLabel?.font = .systemFont(ofSize: 14, weight: .bold)
-                delBtn.tag = index
-                delBtn.addTarget(self, action: #selector(deleteMealTapped(_:)), for: .touchUpInside)
-
-                let leftStack = UIStackView(arrangedSubviews: [nameLabel, macroSub])
-                leftStack.axis = .vertical
-                leftStack.spacing = 2
-
-                let rightStack = UIStackView(arrangedSubviews: [calBadge, delBtn])
-                rightStack.axis = .horizontal
-                rightStack.spacing = 10
-                rightStack.alignment = .center
-
-                let row = UIStackView(arrangedSubviews: [leftStack, rightStack])
-                row.axis = .horizontal
-                row.distribution = .equalSpacing
-                row.alignment = .center
-                row.translatesAutoresizingMaskIntoConstraints = false
-                card.addSubview(row)
-
-                NSLayoutConstraint.activate([
-                    row.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
-                    row.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
-                    row.topAnchor.constraint(equalTo: card.topAnchor, constant: 10),
-                    row.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -10),
-                    card.heightAnchor.constraint(equalToConstant: 46)
-                ])
-                mealsStack.addArrangedSubview(card)
-            }
-        }
+// MARK: - Список блюд
+extension ViewController: UITableViewDataSource, UITableViewDelegate {
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return meals.count
     }
 
-    @objc private func deleteMealTapped(_ sender: UIButton) {
-        let index = sender.tag
-        if index < meals.count {
-            meals.remove(at: index)
-            saveData()
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "cell")
+        cell.backgroundColor = .black
+        cell.selectionStyle = .none
+
+        let meal = meals[meals.count - 1 - indexPath.row]
+        cell.textLabel?.text = "\(meal.name) (\(meal.details))"
+        cell.textLabel?.font = .systemFont(ofSize: 13, weight: .semibold)
+        cell.textLabel?.textColor = .white
+
+        cell.detailTextLabel?.text = "Б: \(meal.protein)г   Ж: \(meal.fat)г   У: \(meal.carbs)г"
+        cell.detailTextLabel?.font = .systemFont(ofSize: 11, weight: .regular)
+        cell.detailTextLabel?.textColor = .gray
+
+        let rightCal = UILabel()
+        rightCal.text = "\(meal.calories) ккал"
+        rightCal.font = .systemFont(ofSize: 12, weight: .bold)
+        rightCal.textColor = .white
+        rightCal.sizeToFit()
+        cell.accessoryView = rightCal
+
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
+        if editingStyle == .delete {
+            let realIndex = meals.count - 1 - indexPath.row
+            meals.remove(at: realIndex)
+            saveMeals()
             updateUI()
         }
     }
