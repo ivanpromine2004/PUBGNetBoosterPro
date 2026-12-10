@@ -3,20 +3,20 @@ on: [push, workflow_dispatch]
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-14
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Xcode
+      - name: Compile and Package IPA
         run: |
           mkdir -p Payload/PUBGNetBoosterPro.app
-          xcrun -sdk iphoneos swiftc ViewController.swift -o Payload/PUBGNetBoosterPro.app/PUBGNetBoosterPro -target arm64-apple-ios15.0
+          xcrun -sdk iphoneos swiftc -parse-as-library ViewController.swift -o Payload/PUBGNetBoosterPro.app/PUBGNetBoosterPro -target arm64-apple-ios15.0
           cp Info.plist Payload/PUBGNetBoosterPro.app/Info.plist
           zip -r PUBGNetBoosterPro.ipa Payload
 
-      - name: Release IPA
+      - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PUBGNetBoosterPro
+          name: PUBGNetBoosterPro-IPA
           path: PUBGNetBoosterPro.ipa
