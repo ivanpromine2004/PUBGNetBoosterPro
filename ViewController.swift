@@ -27,7 +27,6 @@ class ViewController: UIViewController {
     private func setupUI() {
         view.backgroundColor = .black
 
-        // Заголовок
         titleLabel.text = "SYSTEM CLEANER"
         titleLabel.font = .monospacedSystemFont(ofSize: 24, weight: .black)
         titleLabel.textColor = .systemGreen
@@ -35,7 +34,6 @@ class ViewController: UIViewController {
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(titleLabel)
 
-        // Панель статистики
         statsContainer.backgroundColor = UIColor.white.withAlphaComponent(0.1)
         statsContainer.layer.cornerRadius = 12
         statsContainer.translatesAutoresizingMaskIntoConstraints = false
@@ -56,14 +54,12 @@ class ViewController: UIViewController {
         freedLabel.textColor = .systemGreen
         freedLabel.isHidden = true
 
-        // Прогресс-бар
         progressView.progressTintColor = .systemGreen
         progressView.trackTintColor = UIColor.white.withAlphaComponent(0.2)
         progressView.progress = 0.0
         progressView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(progressView)
 
-        // Статус
         statusLabel.text = "Система готова к очистке"
         statusLabel.font = .systemFont(ofSize: 13)
         statusLabel.textColor = .lightGray
@@ -72,7 +68,6 @@ class ViewController: UIViewController {
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(statusLabel)
 
-        // Кнопка тотальной очистки
         deepCleanButton.setTitle("🔥 ТОТАЛЬНАЯ ОЧИСТКА", for: .normal)
         deepCleanButton.titleLabel?.font = .systemFont(ofSize: 17, weight: .bold)
         deepCleanButton.setTitleColor(.black, for: .normal)
@@ -82,7 +77,6 @@ class ViewController: UIViewController {
         deepCleanButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(deepCleanButton)
 
-        // Кнопка очистки ОЗУ
         ramCleanButton.setTitle("🧠 ОЧИСТИТЬ ОЗУ (RAM)", for: .normal)
         ramCleanButton.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
         ramCleanButton.setTitleColor(.systemGreen, for: .normal)
@@ -93,7 +87,6 @@ class ViewController: UIViewController {
         ramCleanButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(ramCleanButton)
 
-        // Примечание снизу
         footerLabel.text = "Очистка кэша работает через системный триггер CacheDelete."
         footerLabel.font = .systemFont(ofSize: 11)
         footerLabel.textColor = .gray
@@ -102,7 +95,6 @@ class ViewController: UIViewController {
         footerLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(footerLabel)
 
-        // Верстка (Constraints)
         NSLayoutConstraint.activate([
             titleLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 20),
             titleLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
@@ -298,5 +290,18 @@ class ViewController: UIViewController {
             return ByteCountFormatter.string(fromByteCount: freeMem, countStyle: .memory)
         }
         return "Неизвестно"
+    }
+}
+
+// MARK: - Точка входа приложения
+@main
+class AppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        window = UIWindow(frame: UIScreen.main.bounds)
+        window?.rootViewController = ViewController()
+        window?.makeKeyAndVisible()
+        return true
     }
 }
