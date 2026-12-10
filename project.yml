@@ -1,0 +1,16 @@
+name: MemoryCleaner
+options:
+  bundleIdPrefix: com.unico
+targets:
+  MemoryCleaner:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [MemoryCleaner]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.unico.MemoryCleaner
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
