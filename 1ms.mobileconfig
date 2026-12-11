@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PayloadContent</key>
+    <array>
+        <!-- Payload 1: Restrictions -->
+        <dict>
+            <key>PayloadType</key>
+            <string>com.apple.applicationaccess</string>
+            <key>PayloadIdentifier</key>
+            <string>com.yourdomain.maxboost.restrictions</string>
+            <key>PayloadUUID</key>
+            <string>9C71D4E2-3A58-4F1B-A620-7E4B91C82011</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+            <key>PayloadDisplayName</key>
+            <string>Max Performance &amp; Privacy</string>
+            <key>PayloadDescription</key>
+            <string>Отключение телеметрии, фоновых задач и принудительная локальная обработка</string>
+
+            <key>allowDiagnosticSubmission</key>            <false/>
+            <key>allowApplePersonalizedAdvertising</key>    <false/>
+            <key>allowSiriSuggestions</key>                 <false/>
+            <key>forceOnDeviceOnlyDictation</key>           <true/>
+            <key>forceOnDeviceOnlyTranslation</key>         <true/>
+            <key>allowExternalIntelligenceIntegrations</key><false/>
+            <key>allowExternalIntelligenceIntegrationsSignIn</key><false/>
+            <key>allowActivityContinuation</key>            <false/>
+            <key>allowAutomaticSyncWhileRoaming</key>       <false/>
+            <key>allowAppClips</key>                        <false/>
+            <key>allowUntrustedTLSPrompt</key>              <false/>
+        </dict>
+
+        <!-- Payload 2: DNS-over-HTTPS (Cloudflare) -->
+        <dict>
+            <key>PayloadType</key>
+            <string>com.apple.dnsSettings.managed</string>
+            <key>PayloadIdentifier</key>
+            <string>com.yourdomain.maxboost.dns</string>
+            <key>PayloadUUID</key>
+            <string>4E82B1F6-9D34-42A8-B105-6C3F82E91022</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+            <key>PayloadDisplayName</key>
+            <string>Cloudflare DoH</string>
+            <key>PayloadDescription</key>
+            <string>Системный DNS-over-HTTPS для максимальной скорости и приватности</string>
+            <key>DNSSettings</key>
+            <dict>
+                <key>DNSProtocol</key>
+                <string>HTTPS</string>
+                <key>ServerURL</key>
+                <string>https://cloudflare-dns.com/dns-query</string>
+                <key>ServerAddresses</key>
+                <array>
+                    <string>1.1.1.1</string>
+                    <string>1.0.0.1</string>
+                    <string>2606:4700:4700::1111</string>
+                    <string>2606:4700:4700::1001</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
+
+    <key>PayloadType</key>
+    <string>Configuration</string>
+    <key>PayloadIdentifier</key>
+    <string>com.yourdomain.maxboost.profile</string>
+    <key>PayloadUUID</key>
+    <string>8A4E21B0-4C19-4E3A-9D71-2F6C8B104A11</string>
+    <key>PayloadVersion</key>
+    <integer>1</integer>
+    <key>PayloadDisplayName</key>
+    <string>Max Boost Profile</string>
+    <key>PayloadDescription</key>
+    <string>Максимальный профиль для оптимизации и приватности</string>
+    <key>PayloadRemovalDisallowed</key>
+    <false/>
+</dict>
+</plist>
