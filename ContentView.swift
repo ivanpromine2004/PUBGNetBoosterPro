@@ -29,12 +29,25 @@ struct ContentView: View {
     @State private var selectedTab: AppTab = .ram
     @State private var isMenuOpen: Bool = false
 
-    private let bgColor = Color(red: 0.04, green: 0.04, blue: 0.06)
-    private let sidebarColor = Color(red: 0.08, green: 0.09, blue: 0.12)
-
     var body: some View {
         ZStack(alignment: .leading) {
-            bgColor.ignoresSafeArea()
+            // ФОН С ЭФФЕКТОМ ЦВЕТОВЫХ ПЯТЕН (чтобы стекло просвечивало)
+            ZStack {
+                Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
+                
+                Circle()
+                    .fill(Color(red: 0.1, green: 0.4, blue: 0.9).opacity(0.3))
+                    .frame(width: 350, height: 350)
+                    .blur(radius: 80)
+                    .offset(x: -120, y: -250)
+                
+                Circle()
+                    .fill(Color(red: 0.8, green: 0.1, blue: 0.5).opacity(0.2))
+                    .frame(width: 300, height: 300)
+                    .blur(radius: 80)
+                    .offset(x: 150, y: 300)
+            }
+            .ignoresSafeArea()
 
             VStack(spacing: 0) {
                 topNavigationBar
@@ -51,7 +64,7 @@ struct ContentView: View {
             .disabled(isMenuOpen)
 
             if isMenuOpen {
-                Color.black.opacity(0.55)
+                Color.black.opacity(0.4)
                     .ignoresSafeArea()
                     .onTapGesture {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
@@ -93,14 +106,16 @@ struct ContentView: View {
             } label: {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundColor(Color(red: 0.18, green: 0.56, blue: 0.98))
+                    .foregroundColor(.white)
                     .frame(width: 40, height: 40)
+                    .background(.ultraThinMaterial)
+                    .clipShape(Circle())
             }
 
             Spacer()
 
             Text(selectedTab.title)
-                .font(.system(size: 19, weight: .semibold))
+                .font(.system(size: 19, weight: .bold))
                 .foregroundColor(.white)
 
             Spacer()
@@ -111,9 +126,11 @@ struct ContentView: View {
                 }
             } label: {
                 Image(systemName: selectedTab == .ram ? "gamecontroller.fill" : "memorychip")
-                    .font(.system(size: 20, weight: .regular))
-                    .foregroundColor(Color(red: 0.18, green: 0.56, blue: 0.98))
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundColor(.white)
                     .frame(width: 40, height: 40)
+                    .background(.ultraThinMaterial)
+                    .clipShape(Circle())
             }
         }
         .padding(.horizontal, 16)
@@ -130,11 +147,11 @@ struct ContentView: View {
                     .font(.system(size: 18, weight: .bold))
                     .foregroundColor(.white)
             }
-            .padding(.top, 20)
+            .padding(.top, 60)
             .padding(.horizontal, 20)
 
             Divider()
-                .background(Color.white.opacity(0.1))
+                .background(Color.white.opacity(0.2))
 
             VStack(spacing: 8) {
                 ForEach(AppTab.allCases) { tab in
@@ -159,9 +176,7 @@ struct ContentView: View {
                         .padding(.horizontal, 16)
                         .background(
                             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(selectedTab == tab
-                                      ? Color(red: 0.16, green: 0.52, blue: 0.96).opacity(0.25)
-                                      : Color.clear)
+                                .fill(selectedTab == tab ? Color.white.opacity(0.15) : Color.clear)
                         )
                     }
                 }
@@ -177,13 +192,16 @@ struct ContentView: View {
                 .padding(.bottom, 20)
         }
         .frame(width: 250)
-        .background(sidebarColor.ignoresSafeArea())
+        // Стеклянный фон для бокового меню
+        .background(.ultraThinMaterial)
+        .environment(\.colorScheme, .dark)
         .overlay(
             Rectangle()
-                .fill(Color.white.opacity(0.08))
+                .fill(Color.white.opacity(0.15))
                 .frame(width: 1),
             alignment: .trailing
         )
+        .ignoresSafeArea()
     }
 }
 
@@ -195,9 +213,6 @@ struct ImageItem: Identifiable {
 
 // MARK: - Вкладка 3: PUBG Optimization
 struct PUBGView: View {
-    private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
-    
-    // Состояние для открытия картинки на весь экран
     @State private var selectedImage: ImageItem? = nil
     
     var body: some View {
@@ -218,61 +233,14 @@ struct PUBGView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
 
-                // Шаг 1
-                stepCard(
-                    stepNumber: "1",
-                    title: "Перспектива и прочее",
-                    description: "Отключите «Важные моменты» и «Повтор проигрыша» (ОТКЛ). Это отключит фоновую запись видео и снимет нагрузку с процессора.",
-                    imageName: "pubg_step1"
-                )
-
-                // Шаг 2
-                stepCard(
-                    stepNumber: "2",
-                    title: "Настройки сети",
-                    description: "Включите «Умную оптимизацию сети» и «Оптимизацию сети для защиты от потери пакетов» (ВКЛ). Это поможет снизить пинг и избежать лагов.",
-                    imageName: "pubg_step2"
-                )
-
-                // Шаг 3
-                stepCard(
-                    stepNumber: "3",
-                    title: "Звуковые эффекты",
-                    description: "В настройках «Поддержка и бой» отключите «Звуковые эффекты выстрелов в голову», «в корпус» и «вырубания/уничтожения» (ОТКЛ). Это разгрузит аудиодвижок.",
-                    imageName: "pubg_step3"
-                )
-
-                // Шаг 4
-                stepCard(
-                    stepNumber: "4",
-                    title: "Сброс сессии",
-                    description: "Выйдите из аккаунта и зайдите снова. Это очистит кэш подключения к серверам и может исправить проблемы с пингом.",
-                    imageName: "pubg_step4"
-                )
-
-                // Шаг 5
-                stepCard(
-                    stepNumber: "5",
-                    title: "Восстановление ресурсов",
-                    description: "Зайдите в меню «Восстановление» (гаечный ключ). Выберите «Обычное исправление» и галочку «Восстановление ресурсов», затем нажмите ОК.",
-                    imageName: "pubg_step5"
-                )
-
-                // Шаг 6 (Системный)
-                stepCard(
-                    stepNumber: "6",
-                    title: "Отключите обновление контента",
-                    description: "Настройки iOS → Основные → Обновление контента → Выкл. Это запретит другим приложениям работать в фоне.",
-                    imageName: "pubg_step6"
-                )
-
-                // Шаг 7 (Системный)
-                stepCard(
-                    stepNumber: "7",
-                    title: "Уменьшение движения",
-                    description: "Настройки iOS → Универсальный доступ → Движение → Уменьшение движения (Вкл). Отключает тяжелые анимации системы.",
-                    imageName: "pubg_step7"
-                )
+                // Шаги
+                stepCard(stepNumber: "1", title: "Перспектива и прочее", description: "Отключите «Важные моменты» и «Повтор проигрыша» (ОТКЛ). Это отключит фоновую запись видео и снимет нагрузку с процессора.", imageName: "pubg_step1")
+                stepCard(stepNumber: "2", title: "Настройки сети", description: "Включите «Умную оптимизацию сети» и «Оптимизацию сети для защиты от потери пакетов» (ВКЛ). Это поможет снизить пинг и избежать лагов.", imageName: "pubg_step2")
+                stepCard(stepNumber: "3", title: "Звуковые эффекты", description: "В настройках «Поддержка и бой» отключите «Звуковые эффекты выстрелов в голову», «в корпус» и «вырубания/уничтожения» (ОТКЛ). Это разгрузит аудиодвижок.", imageName: "pubg_step3")
+                stepCard(stepNumber: "4", title: "Сброс сессии", description: "Выйдите из аккаунта и зайдите снова. Это очистит кэш подключения к серверам и может исправить проблемы с пингом.", imageName: "pubg_step4")
+                stepCard(stepNumber: "5", title: "Восстановление ресурсов", description: "Зайдите в меню «Восстановление» (гаечный ключ). Выберите «Обычное исправление» и галочку «Восстановление ресурсов», затем нажмите ОК.", imageName: "pubg_step5")
+                stepCard(stepNumber: "6", title: "Отключите обновление контента", description: "Настройки iOS → Основные → Обновление контента → Выкл. Это запретит другим приложениям работать в фоне.", imageName: "pubg_step6")
+                stepCard(stepNumber: "7", title: "Уменьшение движения", description: "Настройки iOS → Универсальный доступ → Движение → Уменьшение движения (Вкл). Отключает тяжелые анимации системы.", imageName: "pubg_step7")
 
                 // Совет
                 VStack(alignment: .leading, spacing: 10) {
@@ -290,24 +258,22 @@ struct PUBGView: View {
                         .lineSpacing(3)
                 }
                 .padding(18)
-                .background(Color(red: 0.18, green: 0.56, blue: 0.98).opacity(0.15))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(Color(red: 0.18, green: 0.56, blue: 0.98).opacity(0.2))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .padding(.horizontal, 20)
 
                 Spacer().frame(height: 20)
             }
         }
-        // Открытие картинки на весь экран
         .fullScreenCover(item: $selectedImage) { item in
             FullScreenImageView(imageName: item.name)
         }
     }
 
-    // Карточка шага (с возможностью нажать на картинку)
+    // Стеклянная карточка шага
     private func stepCard(stepNumber: String, title: String, description: String, imageName: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                // Кружок с цифрой
                 Text(stepNumber)
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(.white)
@@ -324,39 +290,36 @@ struct PUBGView: View {
                         .font(.system(size: 14))
                         .foregroundColor(.gray)
                         .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true) // Защита от обрезки текста
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             
-            // Блок для картинки
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(Color.black.opacity(0.3))
-                    .frame(maxWidth: .infinity, minHeight: 180, maxHeight: 180) // Жесткие рамки
+                    .frame(maxWidth: .infinity, minHeight: 180, maxHeight: 180)
                 
                 if UIImage(named: imageName) != nil {
                     Image(imageName)
                         .resizable()
-                        .scaledToFit() // Картинка видна целиком
+                        .scaledToFit()
                         .frame(maxWidth: .infinity, maxHeight: 180)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .overlay(
                             RoundedRectangle(cornerRadius: 12)
-                                .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
                         )
-                        // Иконка "Лупа" в углу, показывающая что картинку можно нажать
                         .overlay(
                             Image(systemName: "arrow.up.left.and.arrow.down.right")
                                 .font(.system(size: 12, weight: .bold))
                                 .foregroundColor(.white)
                                 .padding(8)
-                                .background(Color.black.opacity(0.6))
+                                .background(.ultraThinMaterial)
                                 .clipShape(Circle())
                                 .padding(8),
                             alignment: .bottomTrailing
                         )
                         .onTapGesture {
-                            // Открываем на весь экран
                             selectedImage = ImageItem(name: imageName)
                         }
                 } else {
@@ -373,8 +336,15 @@ struct PUBGView: View {
             .padding(.top, 4)
         }
         .padding(18)
-        .background(cardColor)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        // СТЕКЛЯННЫЙ ЭФФЕКТ
+        .background(.ultraThinMaterial)
+        .environment(\.colorScheme, .dark)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.white.opacity(0.15), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 5)
         .padding(.horizontal, 20)
     }
 }
@@ -384,7 +354,6 @@ struct FullScreenImageView: View {
     let imageName: String
     @Environment(\.dismiss) var dismiss
     
-    // Состояния для жестов зума и перетаскивания
     @State private var scale: CGFloat = 1.0
     @State private var lastScale: CGFloat = 1.0
     @State private var offset: CGSize = .zero
@@ -399,7 +368,6 @@ struct FullScreenImageView: View {
                 .scaledToFit()
                 .scaleEffect(scale)
                 .offset(offset)
-                // Жест "щипок" (зум)
                 .gesture(
                     MagnificationGesture()
                         .onChanged { value in
@@ -409,13 +377,11 @@ struct FullScreenImageView: View {
                         }
                         .onEnded { _ in
                             lastScale = 1.0
-                            // Защита от слишком сильного уменьшения
                             if scale < 1.0 {
                                 withAnimation { scale = 1.0; offset = .zero; lastOffset = .zero }
                             }
                         }
                 )
-                // Жест перетаскивания (когда приблизили)
                 .simultaneousGesture(
                     DragGesture()
                         .onChanged { value in
@@ -430,7 +396,6 @@ struct FullScreenImageView: View {
                             lastOffset = offset
                         }
                 )
-                // Двойной тап для сброса зума
                 .onTapGesture(count: 2) {
                     withAnimation {
                         scale = 1.0
@@ -439,7 +404,6 @@ struct FullScreenImageView: View {
                     }
                 }
             
-            // Кнопка закрытия
             VStack {
                 HStack {
                     Spacer()
@@ -454,7 +418,6 @@ struct FullScreenImageView: View {
                 }
                 Spacer()
                 
-                // Подсказка внизу
                 Text("Двумя пальцами для зума. Двойной тап для сброса.")
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.5))
@@ -470,8 +433,7 @@ struct RAMView: View {
     @State private var isCleaning = false
     @State private var statusBanner: String? = nil
 
-    private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
-    private let ringTrackColor = Color(red: 0.14, green: 0.15, blue: 0.19)
+    private let ringTrackColor = Color.white.opacity(0.1)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -481,6 +443,8 @@ struct RAMView: View {
                 Circle()
                     .stroke(ringTrackColor, lineWidth: 22)
                     .frame(width: 230, height: 230)
+                    .background(.ultraThinMaterial) // Стеклянный фон под кольцом
+                    .clipShape(Circle())
 
                 Circle()
                     .trim(from: 0, to: snap.progress)
@@ -500,6 +464,7 @@ struct RAMView: View {
                     .frame(width: 230, height: 230)
                     .rotationEffect(.degrees(-90))
                     .animation(.easeInOut(duration: 0.6), value: snap.progress)
+                    .shadow(color: Color(red: 0.15, green: 0.52, blue: 0.98).opacity(0.5), radius: 10, x: 0, y: 0)
 
                 VStack(spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
@@ -520,26 +485,9 @@ struct RAMView: View {
             Spacer().frame(height: 44)
 
             HStack(spacing: 12) {
-                statCard(
-                    icon: "cpu",
-                    iconColor: .gray,
-                    title: "System Free",
-                    value: MemorySnapshot.formatMB(snap.systemFreeMB)
-                )
-
-                statCard(
-                    icon: "cpu",
-                    iconColor: Color(red: 0.20, green: 0.60, blue: 0.98),
-                    title: "System Used",
-                    value: MemorySnapshot.formatMB(snap.systemUsedMB)
-                )
-
-                statCard(
-                    icon: "apple.logo",
-                    iconColor: Color(red: 0.48, green: 0.42, blue: 0.96),
-                    title: "This App",
-                    value: MemorySnapshot.formatMB(snap.appMB)
-                )
+                statCard(icon: "cpu", iconColor: .gray, title: "System Free", value: MemorySnapshot.formatMB(snap.systemFreeMB))
+                statCard(icon: "cpu", iconColor: Color(red: 0.20, green: 0.60, blue: 0.98), title: "System Used", value: MemorySnapshot.formatMB(snap.systemUsedMB))
+                statCard(icon: "apple.logo", iconColor: Color(red: 0.48, green: 0.42, blue: 0.96), title: "This App", value: MemorySnapshot.formatMB(snap.appMB))
             }
             .padding(.horizontal, 20)
 
@@ -550,8 +498,7 @@ struct RAMView: View {
             } label: {
                 HStack(spacing: 10) {
                     if isCleaning {
-                        ProgressView()
-                            .tint(.white)
+                        ProgressView().tint(.white)
                     } else {
                         Image(systemName: "paintbrush.pointed.fill")
                             .font(.system(size: 18, weight: .semibold))
@@ -564,15 +511,13 @@ struct RAMView: View {
                 .frame(height: 56)
                 .background(
                     LinearGradient(
-                        colors: [
-                            Color(red: 0.22, green: 0.65, blue: 0.99),
-                            Color(red: 0.14, green: 0.48, blue: 0.96)
-                        ],
+                        colors: [Color(red: 0.22, green: 0.65, blue: 0.99), Color(red: 0.14, green: 0.48, blue: 0.96)],
                         startPoint: .leading,
                         endPoint: .trailing
                     )
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .shadow(color: Color(red: 0.14, green: 0.48, blue: 0.96).opacity(0.4), radius: 10, x: 0, y: 5)
             }
             .disabled(isCleaning)
             .padding(.horizontal, 20)
@@ -614,8 +559,14 @@ struct RAMView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 16)
         .padding(.horizontal, 14)
-        .background(cardColor)
+        // СТЕКЛЯННЫЙ ЭФФЕКТ ДЛЯ МАЛЕНЬКИХ КАРТОЧЕК
+        .background(.ultraThinMaterial)
+        .environment(\.colorScheme, .dark)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.white.opacity(0.15), lineWidth: 1)
+        )
     }
 
     private func cleanMemory() {
@@ -631,9 +582,7 @@ struct RAMView: View {
             }
 
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                withAnimation {
-                    statusBanner = nil
-                }
+                withAnimation { statusBanner = nil }
             }
         }
     }
@@ -642,7 +591,6 @@ struct RAMView: View {
 // MARK: - Вкладка 2: System Info
 struct SystemInfoView: View {
     @State private var info = MemoryStats.getDeviceInfo()
-    private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
 
     var body: some View {
         ScrollView {
@@ -698,13 +646,19 @@ struct SystemInfoView: View {
 
                     if index < items.count - 1 {
                         Divider()
-                            .background(Color.white.opacity(0.06))
+                            .background(Color.white.opacity(0.1))
                             .padding(.leading, 52)
                     }
                 }
             }
-            .background(cardColor)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            // СТЕКЛЯННЫЙ ЭФФЕКТ ДЛЯ БЛОКОВ ИНФО
+            .background(.ultraThinMaterial)
+            .environment(\.colorScheme, .dark)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Color.white.opacity(0.15), lineWidth: 1)
+            )
         }
     }
 }
