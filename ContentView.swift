@@ -4,7 +4,7 @@ import UIKit
 enum AppTab: String, CaseIterable, Identifiable {
     case ram = "RAM"
     case systemInfo = "System Info"
-    case config = "Config"
+    case pubg = "PUBG" // 👈 Заменили Config на PUBG
 
     var id: String { rawValue }
 
@@ -12,7 +12,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .ram: return "Memory"
         case .systemInfo: return "System Info"
-        case .config: return "Config"
+        case .pubg: return "PUBG Optimization"
         }
     }
 
@@ -20,7 +20,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .ram: return "memorychip"
         case .systemInfo: return "cpu"
-        case .config: return "doc.badge.gearshape"
+        case .pubg: return "gamecontroller.fill" // Иконка геймпада
         }
     }
 }
@@ -44,8 +44,8 @@ struct ContentView: View {
                     RAMView()
                 case .systemInfo:
                     SystemInfoView()
-                case .config:
-                    ConfigView()
+                case .pubg:
+                    PUBGView() // 👈 Вызов новой вкладки
                 }
             }
             .disabled(isMenuOpen)
@@ -107,10 +107,11 @@ struct ContentView: View {
 
             Button {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                    selectedTab = (selectedTab == .ram) ? .config : .ram
+                    selectedTab = (selectedTab == .ram) ? .pubg : .ram
                 }
             } label: {
-                Image(systemName: selectedTab == .ram ? "doc.badge.gearshape" : "memorychip")
+                // Иконка в правом верхнем углу (переключатель)
+                Image(systemName: selectedTab == .ram ? "gamecontroller.fill" : "memorychip")
                     .font(.system(size: 20, weight: .regular))
                     .foregroundColor(Color(red: 0.18, green: 0.56, blue: 0.98))
                     .frame(width: 40, height: 40)
@@ -187,155 +188,133 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Вкладка 3: Config (Обновленный механизм установки)
-struct ConfigView: View {
-    // Ссылка на ваш профиль через raw.githack (отдаёт правильный MIME-тип)
-    private let profileURLString = "https://raw.githack.com/ivanpromine2004/IOStun-Game-Max.mobileconfig/main/IOStun-Game-Max.mobileconfig"
-    
-    @State private var statusMessage: String? = nil
-    @State private var isDownloading = false
-    
-    // Состояния для показа системного меню установки
-    @State private var showInstallMenu = false
-    @State private var profileFileURL: URL? = nil
-
+// MARK: - Вкладка 3: PUBG Optimization
+struct PUBGView: View {
     private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
-
+    
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "arrow.down.doc.fill")
-                            .font(.system(size: 24))
-                            .foregroundColor(Color(red: 0.25, green: 0.85, blue: 0.98))
+            VStack(spacing: 24) {
+                
+                // Введение
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Максимальный FPS в PUBG")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundColor(.white)
+                    
+                    Text("Выполните эти настройки в iOS, чтобы убрать фоновые процессы и снизить нагрузку на процессор.")
+                        .font(.system(size: 14))
+                        .foregroundColor(.gray)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("IOStun Game Max")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundColor(.white)
-                            Text("Формат .mobileconfig • Установка профиля")
-                                .font(.system(size: 13))
-                                .foregroundColor(.gray)
-                        }
+                // Шаг 1
+                stepCard(
+                    stepNumber: "1",
+                    title: "Отключите обновление контента",
+                    description: "Настройки → Основные → Обновление контента → Выкл. Это запретит приложениям работать в фоне.",
+                    imageName: "pubg_step1" // Имя картинки для ассетов
+                )
+
+                // Шаг 2
+                stepCard(
+                    stepNumber: "2",
+                    title: "Уменьшение движения",
+                    description: "Настройки → Универсальный доступ → Движение → Уменьшение движения (Вкл). Отключает тяжелые анимации системы.",
+                    imageName: "pubg_step2"
+                )
+
+                // Шаг 3
+                stepCard(
+                    stepNumber: "3",
+                    title: "Режим низкого энергопотребления",
+                    description: "Настройки → Аккумулятор → Режим энергосбережения (Выкл). При игре он наоборот режет производительность процессора.",
+                    imageName: "pubg_step3"
+                )
+                
+                // Шаг 4
+                stepCard(
+                    stepNumber: "4",
+                    title: "Отключите уведомления",
+                    description: "Настройки → Уведомления. Отключите все лишние приложения, чтобы они не будили систему во время матча.",
+                    imageName: "pubg_step4"
+                )
+
+                // Совет
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Image(systemName: "lightbulb.fill")
+                            .foregroundColor(.yellow)
+                        Text("Секретный совет")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.white)
                     }
-
-                    Text("Нажмите кнопку ниже. Приложение скачает профиль и откроет системное меню. Выберите «Установить профиль», чтобы перейти в Настройки.")
+                    
+                    Text("Используйте функцию «Guided Access» (Гид-доступ). Зайдите в Настройки → Универсальный доступ → Гид-доступ. Запустите PUBG и нажмите 3 раза на боковую кнопку. Телефон заблокируется в игре, и никакие уведомления не будут мешать.")
                         .font(.system(size: 14))
                         .foregroundColor(.gray)
                         .lineSpacing(3)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
-                .background(cardColor)
+                .background(Color(red: 0.18, green: 0.56, blue: 0.98).opacity(0.15))
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(.horizontal, 20)
 
-                Button {
-                    downloadProfile()
-                } label: {
-                    HStack(spacing: 10) {
-                        if isDownloading {
-                            ProgressView()
-                                .tint(.white)
-                        } else {
-                            Image(systemName: "square.and.arrow.down.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                        }
-                        
-                        Text(isDownloading ? "Скачивание..." : "Установить профиль")
-                            .font(.system(size: 17, weight: .semibold))
-                    }
+                Spacer().frame(height: 20)
+            }
+        }
+    }
+
+    // Универсальная карточка для шага
+    private func stepCard(stepNumber: String, title: String, description: String, imageName: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                // Кружок с цифрой
+                Text(stepNumber)
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(
-                        LinearGradient(
-                            colors: [
-                                Color(red: 0.22, green: 0.65, blue: 0.99),
-                                Color(red: 0.14, green: 0.48, blue: 0.96)
-                            ],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
+                    .frame(width: 28, height: 28)
+                    .background(Color(red: 0.18, green: 0.56, blue: 0.98))
+                    .clipShape(Circle())
+                
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                    
+                    Text(description)
+                        .font(.system(size: 14))
+                        .foregroundColor(.gray)
+                        .lineSpacing(2)
+                }
+            }
+            
+            // Блок для картинки (скриншота)
+            // Если картинки нет в ассетах, покажет заглушку
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.black.opacity(0.3))
+                    .frame(height: 180)
+                
+                Image(imageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 180)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.white.opacity(0.1), lineWidth: 1)
                     )
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                .disabled(isDownloading)
-
-                if let statusMessage {
-                    Text(statusMessage)
-                        .font(.footnote)
-                        .foregroundColor(Color(red: 0.25, green: 0.85, blue: 0.98))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
             }
-            .padding(20)
+            .padding(.top, 4)
         }
-        .sheet(isPresented: $showInstallMenu) {
-            if let url = profileFileURL {
-                DocumentInteractionView(url: url)
-            }
-        }
+        .padding(18)
+        .background(cardColor)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 20)
     }
-
-    private func downloadProfile() {
-        guard let url = URL(string: profileURLString) else {
-            statusMessage = "Некорректная ссылка на профиль"
-            return
-        }
-        
-        isDownloading = true
-        statusMessage = nil
-        
-        URLSession.shared.downloadTask(with: url) { localURL, response, error in
-            DispatchQueue.main.async {
-                self.isDownloading = false
-                
-                guard let localURL = localURL, error == nil else {
-                    self.statusMessage = "Ошибка сети. Проверьте интернет."
-                    return
-                }
-                
-                let destinationURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("IOStun-Game-Max.mobileconfig")
-                
-                try? FileManager.default.removeItem(at: destinationURL)
-                
-                do {
-                    try FileManager.default.moveItem(at: localURL, to: destinationURL)
-                    self.profileFileURL = destinationURL
-                    self.showInstallMenu = true
-                    self.statusMessage = "Выберите «Установить» в появившемся меню."
-                } catch {
-                    self.statusMessage = "Ошибка сохранения файла"
-                }
-            }
-        }.resume()
-    }
-}
-
-// MARK: - Помощник для вызова системного окна установки
-struct DocumentInteractionView: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> UIViewController {
-        let controller = UIDocumentInteractionController(url: url)
-        controller.name = "IOStun-Game-Max.mobileconfig"
-        controller.uti = "com.apple.mobileconfig"
-        
-        let vc = UIViewController()
-        vc.view.backgroundColor = .clear
-        
-        // Вызываем системное меню "Поделиться / Установить" с задержкой,
-        // чтобы SwiftUI успел отобразить прозрачный экран
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            controller.presentOptionsMenu(from: vc.view.frame, in: vc.view, animated: true)
-        }
-        
-        return vc
-    }
-
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
 
 // MARK: - Вкладка 1: RAM
