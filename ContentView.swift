@@ -3,13 +3,23 @@ import SwiftUI
 enum AppTab: String, CaseIterable, Identifiable {
     case ram = "RAM"
     case systemInfo = "System Info"
-    
+    case config = "Config"
+
     var id: String { rawValue }
-    
+
+    var title: String {
+        switch self {
+        case .ram: return "Memory"
+        case .systemInfo: return "System Info"
+        case .config: return "Config"
+        }
+    }
+
     var icon: String {
         switch self {
         case .ram: return "memorychip"
         case .systemInfo: return "cpu"
+        case .config: return "doc.badge.gearshape"
         }
     }
 }
@@ -17,28 +27,28 @@ enum AppTab: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @State private var selectedTab: AppTab = .ram
     @State private var isMenuOpen: Bool = false
-    
-    // Цвета из референса
+
     private let bgColor = Color(red: 0.04, green: 0.04, blue: 0.06)
     private let sidebarColor = Color(red: 0.08, green: 0.09, blue: 0.12)
-    
+
     var body: some View {
         ZStack(alignment: .leading) {
             bgColor.ignoresSafeArea()
-            
-            // Основной экран выбранной вкладки
+
             VStack(spacing: 0) {
                 topNavigationBar
-                
-                if selectedTab == .ram {
+
+                switch selectedTab {
+                case .ram:
                     RAMView()
-                } else {
+                case .systemInfo:
                     SystemInfoView()
+                case .config:
+                    ConfigView()
                 }
             }
             .disabled(isMenuOpen)
-            
-            // Затемнение фона при открытом меню
+
             if isMenuOpen {
                 Color.black.opacity(0.55)
                     .ignoresSafeArea()
@@ -49,8 +59,7 @@ struct ContentView: View {
                     }
                     .transition(.opacity)
             }
-            
-            // Выезжающая боковая панель слева (вкладки)
+
             if isMenuOpen {
                 sideMenu
                     .transition(.move(edge: .leading))
@@ -58,7 +67,6 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
-        // Поддержка свайпа от левого края для открытия меню
         .gesture(
             DragGesture()
                 .onEnded { value in
@@ -74,8 +82,7 @@ struct ContentView: View {
                 }
         )
     }
-    
-    // Верхняя панель с кнопкой меню слева и заголовком по центру
+
     private var topNavigationBar: some View {
         HStack {
             Button {
@@ -88,22 +95,21 @@ struct ContentView: View {
                     .foregroundColor(Color(red: 0.18, green: 0.56, blue: 0.98))
                     .frame(width: 40, height: 40)
             }
-            
+
             Spacer()
-            
-            Text(selectedTab == .ram ? "Memory" : "System Info")
+
+            Text(selectedTab.title)
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundColor(.white)
-            
+
             Spacer()
-            
-            // Кнопка быстрого перехода к инфо или обновления
+
             Button {
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                    selectedTab = (selectedTab == .ram) ? .systemInfo : .ram
+                    selectedTab = (selectedTab == .ram) ? .config : .ram
                 }
             } label: {
-                Image(systemName: selectedTab == .ram ? "info.circle" : "memorychip")
+                Image(systemName: selectedTab == .ram ? "doc.badge.gearshape" : "memorychip")
                     .font(.system(size: 20, weight: .regular))
                     .foregroundColor(Color(red: 0.18, green: 0.56, blue: 0.98))
                     .frame(width: 40, height: 40)
@@ -112,8 +118,7 @@ struct ContentView: View {
         .padding(.horizontal, 16)
         .padding(.top, 8)
     }
-    
-    // Левое меню вкладок
+
     private var sideMenu: some View {
         VStack(alignment: .leading, spacing: 24) {
             HStack(spacing: 12) {
@@ -126,10 +131,10 @@ struct ContentView: View {
             }
             .padding(.top, 20)
             .padding(.horizontal, 20)
-            
+
             Divider()
                 .background(Color.white.opacity(0.1))
-            
+
             VStack(spacing: 8) {
                 ForEach(AppTab.allCases) { tab in
                     Button {
@@ -142,10 +147,10 @@ struct ContentView: View {
                             Image(systemName: tab.icon)
                                 .font(.system(size: 18, weight: .medium))
                                 .frame(width: 24)
-                            
+
                             Text(tab.rawValue)
                                 .font(.system(size: 16, weight: .semibold))
-                            
+
                             Spacer()
                         }
                         .foregroundColor(selectedTab == tab ? .white : .gray)
@@ -161,9 +166,9 @@ struct ContentView: View {
                 }
             }
             .padding(.horizontal, 12)
-            
+
             Spacer()
-            
+
             Text("v1.0")
                 .font(.caption)
                 .foregroundColor(.gray.opacity(0.6))
@@ -181,25 +186,111 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Вкладка 1: RAM (Дизайн со скриншота)
+// MARK: - Вкладка 3: Config (Скачивание профиля в Safari)
+struct ConfigView: View {
+    // Замените на вашу прямую HTTPS-ссылку на .mobileconfig файл
+    private let profileURLString = "https://raw.githubusercontent.com/YOUR_USER/YOUR_REPO/main/IOStun-Pro.mobileconfig"
+    @State private var statusMessage: String? = nil
+
+    private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.down.doc.fill")
+                            .font(.system(size: 24))
+                            .foregroundColor(Color(red: 0.25, green: 0.85, blue: 0.98))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("IOStun Pro Profile")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(.white)
+                            Text("Формат .mobileconfig • Откроется в Safari")
+                                .font(.system(size: 13))
+                                .foregroundColor(.gray)
+                        }
+                    }
+
+                    Text("Нажмите кнопку ниже, чтобы открыть ссылку в Safari и скачать конфигурационный профиль. После загрузки перейдите в Настройки → Основные → VPN и управление устройством и установите профиль.")
+                        .font(.system(size: 14))
+                        .foregroundColor(.gray)
+                        .lineSpacing(3)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(cardColor)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                Button {
+                    openProfileInSafari()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "safari")
+                            .font(.system(size: 18, weight: .semibold))
+                        Text("Download in Safari")
+                            .font(.system(size: 17, weight: .semibold))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 56)
+                    .background(
+                        LinearGradient(
+                            colors: [
+                                Color(red: 0.22, green: 0.65, blue: 0.99),
+                                Color(red: 0.14, green: 0.48, blue: 0.96)
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+
+                if let statusMessage {
+                    Text(statusMessage)
+                        .font(.footnote)
+                        .foregroundColor(Color(red: 0.25, green: 0.85, blue: 0.98))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(20)
+        }
+    }
+
+    private func openProfileInSafari() {
+        guard let url = URL(string: profileURLString), url.scheme?.lowercased() == "https" else {
+            statusMessage = "Укажите корректную HTTPS-ссылку на .mobileconfig"
+            return
+        }
+
+        UIApplication.shared.open(url) { success in
+            statusMessage = success
+                ? "Открыт Safari для загрузки профиля"
+                : "Не удалось открыть ссылку в Safari"
+        }
+    }
+}
+
+// MARK: - Вкладка 1: RAM
 struct RAMView: View {
     @State private var snap = MemoryStats.snapshot()
     @State private var isCleaning = false
     @State private var statusBanner: String? = nil
-    
+
     private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
     private let ringTrackColor = Color(red: 0.14, green: 0.15, blue: 0.19)
-    
+
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            
-            // Круговой индикатор памяти
+
             ZStack {
                 Circle()
                     .stroke(ringTrackColor, lineWidth: 22)
                     .frame(width: 230, height: 230)
-                
+
                 Circle()
                     .trim(from: 0, to: snap.progress)
                     .stroke(
@@ -218,7 +309,7 @@ struct RAMView: View {
                     .frame(width: 230, height: 230)
                     .rotationEffect(.degrees(-90))
                     .animation(.easeInOut(duration: 0.6), value: snap.progress)
-                
+
                 VStack(spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
                         Text("\(snap.usedPercentage)")
@@ -228,16 +319,15 @@ struct RAMView: View {
                             .font(.system(size: 28, weight: .semibold, design: .rounded))
                             .foregroundColor(.white)
                     }
-                    
+
                     Text("RAM Used")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundColor(.gray)
                 }
             }
-            
+
             Spacer().frame(height: 44)
-            
-            // Три карточки статистики
+
             HStack(spacing: 12) {
                 statCard(
                     icon: "cpu",
@@ -245,26 +335,25 @@ struct RAMView: View {
                     title: "System Free",
                     value: MemorySnapshot.formatMB(snap.systemFreeMB)
                 )
-                
+
                 statCard(
                     icon: "cpu",
                     iconColor: Color(red: 0.20, green: 0.60, blue: 0.98),
                     title: "System Used",
                     value: MemorySnapshot.formatMB(snap.systemUsedMB)
                 )
-                
+
                 statCard(
-                    icon: "apple.logo", // или "app.badge"
+                    icon: "apple.logo",
                     iconColor: Color(red: 0.48, green: 0.42, blue: 0.96),
                     title: "This App",
                     value: MemorySnapshot.formatMB(snap.appMB)
                 )
             }
             .padding(.horizontal, 20)
-            
+
             Spacer().frame(height: 28)
-            
-            // Синяя градиентная кнопка очистки
+
             Button {
                 cleanMemory()
             } label: {
@@ -296,8 +385,7 @@ struct RAMView: View {
             }
             .disabled(isCleaning)
             .padding(.horizontal, 20)
-            
-            // Уведомление об успешной очистке
+
             if let statusBanner {
                 Text(statusBanner)
                     .font(.footnote)
@@ -305,26 +393,26 @@ struct RAMView: View {
                     .padding(.top, 12)
                     .transition(.opacity)
             }
-            
+
             Spacer()
         }
         .onAppear {
             snap = MemoryStats.snapshot()
         }
     }
-    
+
     private func statCard(icon: String, iconColor: Color, title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 22, weight: .medium))
                 .foregroundColor(iconColor)
-            
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.gray)
                     .lineLimit(1)
-                
+
                 Text(value)
                     .font(.system(size: 18, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
@@ -338,11 +426,11 @@ struct RAMView: View {
         .background(cardColor)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
-    
+
     private func cleanMemory() {
         isCleaning = true
         withAnimation { statusBanner = nil }
-        
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             MemoryStats.freeOwnCaches()
             withAnimation {
@@ -350,7 +438,7 @@ struct RAMView: View {
                 isCleaning = false
                 statusBanner = "Кэш приложения очищен"
             }
-            
+
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                 withAnimation {
                     statusBanner = nil
@@ -360,11 +448,11 @@ struct RAMView: View {
     }
 }
 
-// MARK: - Вкладка 2: System Info (Сведения об устройстве)
+// MARK: - Вкладка 2: System Info
 struct SystemInfoView: View {
     @State private var info = MemoryStats.getDeviceInfo()
     private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
-    
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -374,7 +462,7 @@ struct SystemInfoView: View {
                     ("Время работы", info.uptime, "clock"),
                     ("Заряд батареи", info.batteryLevel, "battery.75")
                 ])
-                
+
                 infoSection(title: "Память и процессор", items: [
                     ("Всего ОЗУ", info.totalRAM, "memorychip"),
                     ("Ядер процессора", "\(info.processorCount)", "cpu"),
@@ -388,14 +476,14 @@ struct SystemInfoView: View {
             info = MemoryStats.getDeviceInfo()
         }
     }
-    
+
     private func infoSection(title: String, items: [(String, String, String)]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.gray)
                 .padding(.leading, 4)
-            
+
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     HStack(spacing: 12) {
@@ -403,20 +491,20 @@ struct SystemInfoView: View {
                             .font(.system(size: 16))
                             .foregroundColor(Color(red: 0.20, green: 0.60, blue: 0.98))
                             .frame(width: 24)
-                        
+
                         Text(item.0)
                             .font(.system(size: 15))
                             .foregroundColor(.white)
-                        
+
                         Spacer()
-                        
+
                         Text(item.1)
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundColor(.gray)
                     }
                     .padding(.vertical, 14)
                     .padding(.horizontal, 16)
-                    
+
                     if index < items.count - 1 {
                         Divider()
                             .background(Color.white.opacity(0.06))
