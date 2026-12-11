@@ -2,59 +2,169 @@ import SwiftUI
 import UIKit
 import WebKit
 
-enum AppTab: String, CaseIterable, Identifiable {
-    case ram = "RAM"
-    case net = "Net"
-    case pubg = "PUBG"
-    case info = "Info"
-    case config = "Config"
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .ram: return "Memory"
-        case .net: return "Network"
-        case .pubg: return "PUBG"
-        case .info: return "System Info"
-        case .config: return "Config"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .ram: return "memorychip"
-        case .net: return "antenna.radiowaves.left.and.right"
-        case .pubg: return "gamecontroller.fill"
-        case .info: return "info.circle.fill"
-        case .config: return "doc.badge.gearshape"
+// MARK: - ГЛАВНЫЙ ЭКРАН (Точка входа)
+struct ContentView: View {
+    // Эта переменная запоминает, активирован телефон или нет. 
+    // Даже если закрыть приложение, она сохранится в памяти телефона.
+    @AppStorage("isActivated") var isActivated: Bool = false
+    
+    var body: some View {
+        ZStack {
+            if isActivated {
+                // Если ключ введен, показываем основное приложение
+                MainAppView()
+                    .transition(.opacity)
+            } else {
+                // Если нет — показываем экран блокировки
+                ActivationView()
+                    .transition(.opacity)
+            }
         }
     }
 }
 
-struct ContentView: View {
-    @State private var selectedTab: AppTab = .ram
+// MARK: - ЭКРАН АКТИВАЦИИ (Блокировка)
+struct ActivationView: View {
+    @AppStorage("isActivated") var isActivated: Bool = false
+    
+    @State private var deviceID: String = HWIDManager.shared.getHWID()
+    @State private var licenseKey: String = ""
+    @State private var isCopied: Bool = false
+    @State private var isLoading: Bool = false
+    @State private var showError: Bool = false
+    @State private var errorMessage: String = ""
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // 1. ФОН С ЭФФЕКТОМ СВЕЧЕНИЯ
+        ZStack {
+            // Фон
             ZStack {
                 Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
                 Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
                 Circle().fill(Color(red: 0.4, green: 0.1, blue: 0.6).opacity(0.3)).frame(width: 350, height: 350).blur(radius: 100).offset(x: 150, y: 200)
             }.ignoresSafeArea()
 
-            // 2. ОСНОВНОЙ КОНТЕНТ
+            VStack(spacing: 24) {
+                Spacer()
+                
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 70))
+                    .foregroundColor(.blue)
+                    .shadow(color: .blue.opacity(0.5), radius: 15)
+                
+                Text("Требуется активация")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundColor(.white)
+                
+                Text("Введите ключ, который вы получили после покупки. Он привяжется только к этому устройству.")
+                    .font(.system(size: 14))
+                    .foregroundColor(.gray)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 30)
+                
+                // Поле ввода ключа
+                TextField("XXXX-XXXX-XXXX", text: $licenseKey)
+                    .textFieldStyle(PlainTextFieldStyle())
+                    .padding()
+                    .background(Color.black.opacity(0.5))
+                    .cornerRadius(12)
+                    .foregroundColor(.white)
+                    .textInputAutocapitalization(.characters)
+                    .disableAutocorrection(true)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                    )
+                    .padding(.horizontal, 30)
+                
+                // Кнопка активации
+                Button {
+                    activateLicense()
+                } label: {
+                    HStack {
+                        if isLoading {
+                            ProgressView().tint(.white)
+                        } else {
+                            Text("Активировать").font(.system(size: 17, weight: .bold))
+                        }
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 55)
+                    .background(Color.blue)
+                    .clipShape(Capsule())
+                }
+                .disabled(isLoading)
+                .padding(.horizontal, 30)
+                
+                Spacer()
+                
+                // Блок с HWID (для отправки продавцу)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Ваш Device ID (HWID)").font(.system(size: 12, weight: .bold)).foregroundColor(.gray)
+                    HStack {
+                        Text(deviceID).font(.system(size: 11, design: .monospaced)).foregroundColor(.white).lineLimit(1)
+                        Spacer()
+                        Button {
+                            UIPasteboard.general.string = deviceID
+                            isCopied = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { isCopied = false }
+                        } label: {
+                            Image(systemName: isCopied ? "checkmark.circle.fill" : "doc.on.doc").foregroundColor(.blue)
+                        }
+                    }
+                    .padding(12).background(Color.black.opacity(0.5)).clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .padding(.horizontal, 30)
+                .padding(.bottom, 30)
+            }
+        }
+        .alert("Ошибка", isPresented: $showError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage)
+        }
+    }
+    
+    private func activateLicense() {
+        if licenseKey.isEmpty {
+            errorMessage = "Введите ключ."
+            showError = true
+            return
+        }
+        
+        isLoading = true
+        LicenseManager.shared.validateLicense(key: licenseKey, hwid: deviceID) { success in
+            isLoading = false
+            if success {
+                // Если ключ верный — разблокируем приложение
+                withAnimation { isActivated = true }
+            } else {
+                errorMessage = "Неверный ключ или он привязан к другому устройству."
+                showError = true
+            }
+        }
+    }
+}
+
+// MARK: - ОСНОВНОЕ ПРИЛОЖЕНИЕ (Ваши вкладки)
+struct MainAppView: View {
+    @State private var selectedTab: AppTab = .ram
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            // ФОН
+            ZStack {
+                Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
+                Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
+                Circle().fill(Color(red: 0.4, green: 0.1, blue: 0.6).opacity(0.3)).frame(width: 350, height: 350).blur(radius: 100).offset(x: 150, y: 200)
+            }.ignoresSafeArea()
+
             VStack(spacing: 0) {
                 HStack {
-                    Text(selectedTab.title)
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(.white)
+                    Text(selectedTab.title).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
                     Spacer()
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-                .padding(.bottom, 10)
+                .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 10)
 
                 switch selectedTab {
                 case .ram: RAMView()
@@ -66,10 +176,8 @@ struct ContentView: View {
             }
             .padding(.bottom, 100)
 
-            // 3. НИЖНЕЕ ПЛАВАЮЩЕЕ МЕНЮ (Tab Bar)
-            customTabBar
-                .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+            // НИЖНЕЕ МЕНЮ
+            customTabBar.padding(.horizontal, 20).padding(.bottom, 20)
         }
         .preferredColorScheme(.dark)
     }
@@ -81,25 +189,37 @@ struct ContentView: View {
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { selectedTab = tab }
                 } label: {
                     VStack(spacing: 4) {
-                        Image(systemName: tab.icon)
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundColor(selectedTab == tab ? .white : .gray)
-                            .padding(12)
+                        Image(systemName: tab.icon).font(.system(size: 20, weight: .semibold))
+                            .foregroundColor(selectedTab == tab ? .white : .gray).padding(12)
                             .background(Circle().fill(selectedTab == tab ? Color.blue.opacity(0.5) : Color.clear).blur(radius: selectedTab == tab ? 10 : 0))
                         Text(tab.rawValue).font(.system(size: 10, weight: .medium)).foregroundColor(selectedTab == tab ? .white : .gray)
                     }.frame(maxWidth: .infinity)
                 }
             }
         }
-        .padding(.vertical, 12).padding(.horizontal, 10)
-        .background(.ultraThinMaterial).environment(\.colorScheme, .dark)
+        .padding(.vertical, 12).padding(.horizontal, 10).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
         .clipShape(Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1))
+    }
+}
+
+// MARK: - Вкладки (RAM, Network, PUBG, Info, Config)
+enum AppTab: String, CaseIterable, Identifiable {
+    case ram = "RAM", net = "Net", pubg = "PUBG", info = "Info", config = "Config"
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ram: return "Memory"; case .net: return "Network"; case .pubg: return "PUBG"; case .info: return "System Info"; case .config: return "Config"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .ram: return "memorychip"; case .net: return "antenna.radiowaves.left.and.right"; case .pubg: return "gamecontroller.fill"; case .info: return "info.circle.fill"; case .config: return "doc.badge.gearshape"
+        }
     }
 }
 
 struct ImageItem: Identifiable { let id = UUID(); let name: String }
 
-// MARK: - Вкладка Config (Скачивание профиля)
 struct ConfigView: View {
     private let profileURLString = "https://cdn.jsdelivr.net/gh/ivanpromine2004/PUBGNetBoosterPro@main/1ms.mobileconfig"
 
@@ -129,12 +249,10 @@ struct ConfigView: View {
     }
 }
 
-// MARK: - Вкладка 1: RAM (С очисткой кэша Safari)
 struct RAMView: View {
     @State private var snap = MemoryStats.snapshot()
     @State private var isCleaning = false
     @State private var statusBanner: String? = nil
-    
     private let ringTrackColor = Color.white.opacity(0.1)
 
     var body: some View {
@@ -153,17 +271,13 @@ struct RAMView: View {
                     Text("RAM Used").font(.system(size: 16, weight: .medium)).foregroundColor(.gray)
                 }
             }
-            
             Spacer().frame(height: 30)
-            
             HStack(spacing: 12) {
                 statCard(icon: "cpu", iconColor: .gray, title: "System Free", value: MemorySnapshot.formatMB(snap.systemFreeMB))
                 statCard(icon: "cpu", iconColor: Color(red: 0.20, green: 0.60, blue: 0.98), title: "System Used", value: MemorySnapshot.formatMB(snap.systemUsedMB))
                 statCard(icon: "apple.logo", iconColor: Color(red: 0.48, green: 0.42, blue: 0.96), title: "This App", value: MemorySnapshot.formatMB(snap.appMB))
             }.padding(.horizontal, 20)
-            
             Spacer().frame(height: 28)
-            
             Button { cleanMemory() } label: {
                 HStack(spacing: 10) {
                     if isCleaning { ProgressView().tint(.white) } else { Image(systemName: "paintbrush.pointed.fill").font(.system(size: 18, weight: .semibold)) }
@@ -172,10 +286,7 @@ struct RAMView: View {
                 .background(LinearGradient(colors: [Color(red: 0.22, green: 0.65, blue: 0.99), Color(red: 0.14, green: 0.48, blue: 0.96)], startPoint: .leading, endPoint: .trailing))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }.disabled(isCleaning).padding(.horizontal, 20)
-            
-            if let statusBanner { 
-                Text(statusBanner).font(.footnote).foregroundColor(.blue).padding(.top, 12) 
-            }
+            if let statusBanner { Text(statusBanner).font(.footnote).foregroundColor(.blue).padding(.top, 12) }
             Spacer()
         }.onAppear { snap = MemoryStats.snapshot() }
     }
@@ -196,32 +307,19 @@ struct RAMView: View {
         isCleaning = true
         withAnimation { statusBanner = nil }
         Task {
-            // Очистка URLCache
             URLCache.shared.removeAllCachedResponses()
-            
-            // Очистка WebKit (Safari кэш)
             let dataStore = WKWebsiteDataStore.default()
             let dataTypes = WKWebsiteDataStore.allWebsiteDataTypes()
             await dataStore.removeData(ofTypes: dataTypes, modifiedSince: Date.distantPast)
-            
             try? await Task.sleep(nanoseconds: 1_000_000_000)
-            
             await MainActor.run {
-                withAnimation { 
-                    snap = MemoryStats.snapshot()
-                    isCleaning = false
-                    statusBanner = "Кэш Safari и сети успешно очищен" 
-                }
-                // Скрываем баннер через 3 секунды
-                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-                    withAnimation { statusBanner = nil }
-                }
+                withAnimation { snap = MemoryStats.snapshot(); isCleaning = false; statusBanner = "Кэш Safari и сети успешно очищен" }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { withAnimation { statusBanner = nil } }
             }
         }
     }
 }
 
-// MARK: - Вкладка 2: Network (Bufferbloat + Сброс сети)
 struct NetworkTestView: View {
     @State private var isTesting = false
     @State private var idlePing: Double? = nil
@@ -233,7 +331,6 @@ struct NetworkTestView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                // Тест Bufferbloat
                 VStack(spacing: 20) {
                     if let grade = grade {
                         Text(grade).font(.system(size: 70, weight: .black)).foregroundColor(gradeColor).shadow(color: gradeColor.opacity(0.5), radius: 10)
@@ -257,7 +354,6 @@ struct NetworkTestView: View {
                 .padding(24).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1)).padding(.horizontal, 20)
                 
-                // Кнопка сброса сети
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Высокий пинг?").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
                     Text("Если пинг в игре внезапно вырос, попробуйте сбросить настройки сети. Это не удалит ваши данные, но очистит сетевые кэши iOS.").font(.system(size: 13)).foregroundColor(.gray).lineSpacing(2)
@@ -273,7 +369,6 @@ struct NetworkTestView: View {
                 }
                 .padding(20).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1)).padding(.horizontal, 20)
-                
                 Spacer().frame(height: 20)
             }
         }
@@ -307,17 +402,12 @@ struct NetworkTestView: View {
     private func openNetworkReset() {
         if let url = URL(string: "App-Prefs:root=General&path=Reset") {
             UIApplication.shared.open(url) { success in
-                if !success {
-                    if let fallbackUrl = URL(string: UIApplication.openSettingsURLString) {
-                        UIApplication.shared.open(fallbackUrl)
-                    }
-                }
+                if !success { if let fallbackUrl = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(fallbackUrl) } }
             }
         }
     }
 }
 
-// MARK: - Вкладка 3: PUBG (Скриншоты)
 struct PUBGView: View {
     @State private var selectedImage: ImageItem? = nil
     var body: some View {
@@ -358,7 +448,6 @@ struct PUBGView: View {
     }
 }
 
-// MARK: - Вкладка 4: System Info
 struct SystemInfoView: View {
     @State private var info = MemoryStats.getDeviceInfo()
     var body: some View {
@@ -387,7 +476,6 @@ struct SystemInfoView: View {
     }
 }
 
-// MARK: - Полноэкранный просмотр с зумом
 struct FullScreenImageView: View {
     let imageName: String
     @Environment(\.dismiss) var dismiss
