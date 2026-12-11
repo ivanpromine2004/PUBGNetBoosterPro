@@ -4,7 +4,7 @@ import UIKit
 enum AppTab: String, CaseIterable, Identifiable {
     case ram = "RAM"
     case systemInfo = "System Info"
-    case pubg = "PUBG" // 👈 Заменили Config на PUBG
+    case pubg = "PUBG"
 
     var id: String { rawValue }
 
@@ -20,7 +20,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .ram: return "memorychip"
         case .systemInfo: return "cpu"
-        case .pubg: return "gamecontroller.fill" // Иконка геймпада
+        case .pubg: return "gamecontroller.fill"
         }
     }
 }
@@ -45,7 +45,7 @@ struct ContentView: View {
                 case .systemInfo:
                     SystemInfoView()
                 case .pubg:
-                    PUBGView() // 👈 Вызов новой вкладки
+                    PUBGView()
                 }
             }
             .disabled(isMenuOpen)
@@ -110,7 +110,6 @@ struct ContentView: View {
                     selectedTab = (selectedTab == .ram) ? .pubg : .ram
                 }
             } label: {
-                // Иконка в правом верхнем углу (переключатель)
                 Image(systemName: selectedTab == .ram ? "gamecontroller.fill" : "memorychip")
                     .font(.system(size: 20, weight: .regular))
                     .foregroundColor(Color(red: 0.18, green: 0.56, blue: 0.98))
@@ -198,11 +197,11 @@ struct PUBGView: View {
                 
                 // Введение
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Максимальный FPS в PUBG")
+                    Text("Настройки в PUBG Mobile")
                         .font(.system(size: 22, weight: .bold))
                         .foregroundColor(.white)
                     
-                    Text("Выполните эти настройки в iOS, чтобы убрать фоновые процессы и снизить нагрузку на процессор.")
+                    Text("Эти настройки снизят нагрузку на телефон, улучшат сеть и помогут избавиться от фризов.")
                         .font(.system(size: 14))
                         .foregroundColor(.gray)
                 }
@@ -213,33 +212,57 @@ struct PUBGView: View {
                 // Шаг 1
                 stepCard(
                     stepNumber: "1",
-                    title: "Отключите обновление контента",
-                    description: "Настройки → Основные → Обновление контента → Выкл. Это запретит приложениям работать в фоне.",
-                    imageName: "pubg_step1" // Имя картинки для ассетов
+                    title: "Перспектива и прочее",
+                    description: "Отключите «Важные моменты» и «Повтор проигрыша» (ОТКЛ). Это отключит фоновую запись видео и снимет нагрузку с процессора.",
+                    imageName: "pubg_step1"
                 )
 
                 // Шаг 2
                 stepCard(
                     stepNumber: "2",
-                    title: "Уменьшение движения",
-                    description: "Настройки → Универсальный доступ → Движение → Уменьшение движения (Вкл). Отключает тяжелые анимации системы.",
+                    title: "Настройки сети",
+                    description: "Включите «Умную оптимизацию сети» и «Оптимизацию сети для защиты от потери пакетов» (ВКЛ). Это поможет снизить пинг и избежать лагов.",
                     imageName: "pubg_step2"
                 )
 
                 // Шаг 3
                 stepCard(
                     stepNumber: "3",
-                    title: "Режим низкого энергопотребления",
-                    description: "Настройки → Аккумулятор → Режим энергосбережения (Выкл). При игре он наоборот режет производительность процессора.",
+                    title: "Звуковые эффекты",
+                    description: "В настройках «Поддержка и бой» отключите «Звуковые эффекты выстрелов в голову», «в корпус» и «вырубания/уничтожения» (ОТКЛ). Это разгрузит аудиодвижок.",
                     imageName: "pubg_step3"
                 )
-                
+
                 // Шаг 4
                 stepCard(
                     stepNumber: "4",
-                    title: "Отключите уведомления",
-                    description: "Настройки → Уведомления. Отключите все лишние приложения, чтобы они не будили систему во время матча.",
+                    title: "Сброс сессии",
+                    description: "Выйдите из аккаунта и зайдите снова. Это очистит кэш подключения к серверам и может исправить проблемы с пингом.",
                     imageName: "pubg_step4"
+                )
+
+                // Шаг 5
+                stepCard(
+                    stepNumber: "5",
+                    title: "Восстановление ресурсов",
+                    description: "Зайдите в меню «Восстановление» (гаечный ключ). Выберите «Обычное исправление» и галочку «Восстановление ресурсов», затем нажмите ОК. Это удалит поврежденные файлы и освободит память.",
+                    imageName: "pubg_step5"
+                )
+
+                // Шаг 6 (Системный)
+                stepCard(
+                    stepNumber: "6",
+                    title: "Отключите обновление контента",
+                    description: "Настройки iOS → Основные → Обновление контента → Выкл. Это запретит другим приложениям работать в фоне.",
+                    imageName: "pubg_step6"
+                )
+
+                // Шаг 7 (Системный)
+                stepCard(
+                    stepNumber: "7",
+                    title: "Уменьшение движения",
+                    description: "Настройки iOS → Универсальный доступ → Движение → Уменьшение движения (Вкл). Отключает тяжелые анимации системы.",
+                    imageName: "pubg_step7"
                 )
 
                 // Совет
@@ -292,16 +315,15 @@ struct PUBGView: View {
             }
             
             // Блок для картинки (скриншота)
-            // Если картинки нет в ассетах, покажет заглушку
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(Color.black.opacity(0.3))
-                    .frame(height: 180)
+                    .frame(height: 200)
                 
                 Image(imageName)
                     .resizable()
                     .scaledToFill()
-                    .frame(height: 180)
+                    .frame(height: 200)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
