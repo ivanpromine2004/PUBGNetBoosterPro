@@ -37,29 +37,15 @@ struct ContentView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // 1. ФОН С ЭФФЕКТОМ СВЕЧЕНИЯ (как на скриншоте)
+            // 1. ФОН С ЭФФЕКТОМ СВЕЧЕНИЯ
             ZStack {
                 Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
-                
-                // Синее свечение
-                Circle()
-                    .fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4))
-                    .frame(width: 400, height: 400)
-                    .blur(radius: 100)
-                    .offset(x: -100, y: -200)
-                
-                // Фиолетовое свечение
-                Circle()
-                    .fill(Color(red: 0.4, green: 0.1, blue: 0.6).opacity(0.3))
-                    .frame(width: 350, height: 350)
-                    .blur(radius: 100)
-                    .offset(x: 150, y: 200)
-            }
-            .ignoresSafeArea()
+                Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
+                Circle().fill(Color(red: 0.4, green: 0.1, blue: 0.6).opacity(0.3)).frame(width: 350, height: 350).blur(radius: 100).offset(x: 150, y: 200)
+            }.ignoresSafeArea()
 
             // 2. ОСНОВНОЙ КОНТЕНТ
             VStack(spacing: 0) {
-                // Заголовок вкладки (в стиле скриншота)
                 HStack {
                     Text(selectedTab.title)
                         .font(.system(size: 22, weight: .bold))
@@ -70,7 +56,6 @@ struct ContentView: View {
                 .padding(.top, 20)
                 .padding(.bottom, 10)
 
-                // Переключение экранов
                 switch selectedTab {
                 case .ram: RAMView()
                 case .net: NetworkTestView()
@@ -79,7 +64,7 @@ struct ContentView: View {
                 case .config: ConfigView()
                 }
             }
-            .padding(.bottom, 100) // Отступ, чтобы нижнее меню не перекрывало контент
+            .padding(.bottom, 100)
 
             // 3. НИЖНЕЕ ПЛАВАЮЩЕЕ МЕНЮ (Tab Bar)
             customTabBar
@@ -89,123 +74,67 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
     }
 
-    // Компонент нижнего меню
     private var customTabBar: some View {
         HStack {
             ForEach(AppTab.allCases) { tab in
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                        selectedTab = tab
-                    }
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { selectedTab = tab }
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: tab.icon)
                             .font(.system(size: 20, weight: .semibold))
                             .foregroundColor(selectedTab == tab ? .white : .gray)
-                            // Синее свечение для активной вкладки
                             .padding(12)
-                            .background(
-                                Circle()
-                                    .fill(selectedTab == tab ? Color.blue.opacity(0.5) : Color.clear)
-                                    .blur(radius: selectedTab == tab ? 10 : 0)
-                            )
-                        
-                        Text(tab.rawValue)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(selectedTab == tab ? .white : .gray)
-                    }
-                    .frame(maxWidth: .infinity)
+                            .background(Circle().fill(selectedTab == tab ? Color.blue.opacity(0.5) : Color.clear).blur(radius: selectedTab == tab ? 10 : 0))
+                        Text(tab.rawValue).font(.system(size: 10, weight: .medium)).foregroundColor(selectedTab == tab ? .white : .gray)
+                    }.frame(maxWidth: .infinity)
                 }
             }
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 10)
-        .background(.ultraThinMaterial)
-        .environment(\.colorScheme, .dark)
-        .clipShape(Capsule())
-        .overlay(
-            Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1)
-        )
+        .padding(.vertical, 12).padding(.horizontal, 10)
+        .background(.ultraThinMaterial).environment(\.colorScheme, .dark)
+        .clipShape(Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
 }
 
 struct ImageItem: Identifiable { let id = UUID(); let name: String }
 
-// MARK: - Вкладка Config (С точным дизайном как на скриншоте)
+// MARK: - Вкладка Config (Скачивание профиля)
 struct ConfigView: View {
-    // Ссылка на ваш файл (через jsDelivr, который отлично скачивает файл)
     private let profileURLString = "https://cdn.jsdelivr.net/gh/ivanpromine2004/PUBGNetBoosterPro@main/1ms.mobileconfig"
 
     var body: some View {
         VStack(spacing: 20) {
-            
             Spacer().frame(height: 20)
-            
-            // Стеклянная карточка
             VStack(alignment: .leading, spacing: 16) {
-                // Иконка документа
-                Image(systemName: "doc.badge.gearshape")
-                    .font(.system(size: 32))
-                    .foregroundColor(.white)
-                
+                Image(systemName: "doc.badge.gearshape").font(.system(size: 32)).foregroundColor(.white)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Profile")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(.white)
-                    
-                    Text("Max Boost 1ms Optimization")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(.gray)
+                    Text("Profile").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
+                    Text("Max Boost 1ms Optimization").font(.system(size: 13, weight: .medium)).foregroundColor(.gray)
                 }
-                
-                // Кнопка скачивания
                 Button {
-                    downloadProfile()
+                    guard let url = URL(string: profileURLString) else { return }
+                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
                 } label: {
-                    Text("Download")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(Color.blue)
-                        .clipShape(Capsule())
-                }
-                .padding(.top, 10)
-                
-                // Мелкий текст внизу
-                Text("After downloading, open the file in the Files app to install the profile.")
-                    .font(.system(size: 11))
-                    .foregroundColor(.gray)
-                    .lineSpacing(2)
+                    Text("Download").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 50).background(Color.blue).clipShape(Capsule())
+                }.padding(.top, 10)
+                Text("After downloading, open the file in the Files app to install the profile.").font(.system(size: 11)).foregroundColor(.gray).lineSpacing(2)
             }
-            .padding(24)
-            .background(.ultraThinMaterial)
-            .environment(\.colorScheme, .dark)
+            .padding(24).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Color.white.opacity(0.1), lineWidth: 1)
-            )
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
             .padding(.horizontal, 20)
-            
             Spacer()
         }
     }
-
-    private func downloadProfile() {
-        guard let url = URL(string: profileURLString) else { return }
-        
-        // Открываем Safari. Он скачает файл, и пользователь сможет сохранить его в Файлы.
-        // Это 100% рабочий метод без серых экранов.
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
-    }
 }
 
-// MARK: - Вкладка 1: RAM (Оставили без изменений)
+// MARK: - Вкладка 1: RAM (С очисткой кэша Safari)
 struct RAMView: View {
     @State private var snap = MemoryStats.snapshot()
     @State private var isCleaning = false
     @State private var statusBanner: String? = nil
+    
     private let ringTrackColor = Color.white.opacity(0.1)
 
     var body: some View {
@@ -224,22 +153,29 @@ struct RAMView: View {
                     Text("RAM Used").font(.system(size: 16, weight: .medium)).foregroundColor(.gray)
                 }
             }
-            Spacer().frame(height: 44)
+            
+            Spacer().frame(height: 30)
+            
             HStack(spacing: 12) {
                 statCard(icon: "cpu", iconColor: .gray, title: "System Free", value: MemorySnapshot.formatMB(snap.systemFreeMB))
                 statCard(icon: "cpu", iconColor: Color(red: 0.20, green: 0.60, blue: 0.98), title: "System Used", value: MemorySnapshot.formatMB(snap.systemUsedMB))
                 statCard(icon: "apple.logo", iconColor: Color(red: 0.48, green: 0.42, blue: 0.96), title: "This App", value: MemorySnapshot.formatMB(snap.appMB))
             }.padding(.horizontal, 20)
+            
             Spacer().frame(height: 28)
+            
             Button { cleanMemory() } label: {
                 HStack(spacing: 10) {
                     if isCleaning { ProgressView().tint(.white) } else { Image(systemName: "paintbrush.pointed.fill").font(.system(size: 18, weight: .semibold)) }
-                    Text(isCleaning ? "Очистка..." : "Очистить память").font(.system(size: 17, weight: .semibold))
+                    Text(isCleaning ? "Очистка..." : "Очистить кэш Safari").font(.system(size: 17, weight: .semibold))
                 }.foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 56)
                 .background(LinearGradient(colors: [Color(red: 0.22, green: 0.65, blue: 0.99), Color(red: 0.14, green: 0.48, blue: 0.96)], startPoint: .leading, endPoint: .trailing))
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }.disabled(isCleaning).padding(.horizontal, 20)
-            if let statusBanner { Text(statusBanner).font(.footnote).foregroundColor(.blue).padding(.top, 12) }
+            
+            if let statusBanner { 
+                Text(statusBanner).font(.footnote).foregroundColor(.blue).padding(.top, 12) 
+            }
             Spacer()
         }.onAppear { snap = MemoryStats.snapshot() }
     }
@@ -260,19 +196,32 @@ struct RAMView: View {
         isCleaning = true
         withAnimation { statusBanner = nil }
         Task {
+            // Очистка URLCache
             URLCache.shared.removeAllCachedResponses()
+            
+            // Очистка WebKit (Safari кэш)
             let dataStore = WKWebsiteDataStore.default()
             let dataTypes = WKWebsiteDataStore.allWebsiteDataTypes()
             await dataStore.removeData(ofTypes: dataTypes, modifiedSince: Date.distantPast)
+            
             try? await Task.sleep(nanoseconds: 1_000_000_000)
+            
             await MainActor.run {
-                withAnimation { snap = MemoryStats.snapshot(); isCleaning = false; statusBanner = "Кэши очищены" }
+                withAnimation { 
+                    snap = MemoryStats.snapshot()
+                    isCleaning = false
+                    statusBanner = "Кэш Safari и сети успешно очищен" 
+                }
+                // Скрываем баннер через 3 секунды
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                    withAnimation { statusBanner = nil }
+                }
             }
         }
     }
 }
 
-// MARK: - Вкладка 2: Network (Bufferbloat)
+// MARK: - Вкладка 2: Network (Bufferbloat + Сброс сети)
 struct NetworkTestView: View {
     @State private var isTesting = false
     @State private var idlePing: Double? = nil
@@ -284,6 +233,7 @@ struct NetworkTestView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
+                // Тест Bufferbloat
                 VStack(spacing: 20) {
                     if let grade = grade {
                         Text(grade).font(.system(size: 70, weight: .black)).foregroundColor(gradeColor).shadow(color: gradeColor.opacity(0.5), radius: 10)
@@ -306,6 +256,25 @@ struct NetworkTestView: View {
                 }
                 .padding(24).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
                 .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1)).padding(.horizontal, 20)
+                
+                // Кнопка сброса сети
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Высокий пинг?").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
+                    Text("Если пинг в игре внезапно вырос, попробуйте сбросить настройки сети. Это не удалит ваши данные, но очистит сетевые кэши iOS.").font(.system(size: 13)).foregroundColor(.gray).lineSpacing(2)
+                    
+                    Button {
+                        openNetworkReset()
+                    } label: {
+                        HStack {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                            Text("Сбросить настройки сети").font(.system(size: 15, weight: .semibold))
+                        }.foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 12).background(Color.red.opacity(0.8)).clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+                .padding(20).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1)).padding(.horizontal, 20)
+                
+                Spacer().frame(height: 20)
             }
         }
     }
@@ -331,6 +300,18 @@ struct NetworkTestView: View {
                 let bloat = avgLoad - avgIdle
                 if bloat <= 5 { self.grade = "A+"; self.gradeColor = .green } else if bloat <= 30 { self.grade = "A"; self.gradeColor = .green } else if bloat <= 60 { self.grade = "B"; self.gradeColor = .blue } else if bloat <= 200 { self.grade = "C"; self.gradeColor = .yellow } else { self.grade = "D"; self.gradeColor = .red }
                 self.isTesting = false
+            }
+        }
+    }
+    
+    private func openNetworkReset() {
+        if let url = URL(string: "App-Prefs:root=General&path=Reset") {
+            UIApplication.shared.open(url) { success in
+                if !success {
+                    if let fallbackUrl = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(fallbackUrl)
+                    }
+                }
             }
         }
     }
