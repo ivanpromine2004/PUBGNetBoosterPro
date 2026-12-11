@@ -188,8 +188,8 @@ struct ContentView: View {
 
 // MARK: - Вкладка 3: Config (Скачивание профиля в Safari)
 struct ConfigView: View {
-    // Замените на вашу прямую HTTPS-ссылку на .mobileconfig файл
-    private let profileURLString = "https://raw.githubusercontent.com/YOUR_USER/YOUR_REPO/main/IOStun-Pro.mobileconfig"
+    // ✅ РАБОЧАЯ ССЫЛКА на ваш профиль (raw.githack — отдаёт правильный MIME для iOS)
+    private let profileURLString = "https://raw.githack.com/ivanpromine2004/IOStun-Game-Max.mobileconfig/main/IOStun-Game-Max.mobileconfig"
     @State private var statusMessage: String? = nil
 
     private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
@@ -204,7 +204,7 @@ struct ConfigView: View {
                             .foregroundColor(Color(red: 0.25, green: 0.85, blue: 0.98))
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("IOStun Pro Profile")
+                            Text("IOStun Game Max")
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundColor(.white)
                             Text("Формат .mobileconfig • Откроется в Safari")
