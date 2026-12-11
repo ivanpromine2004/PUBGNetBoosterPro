@@ -1,6 +1,10 @@
 {
   "images" : [
-    { "filename" : "pubg_step1.png", "idiom" : "universal", "scale" : "1x" },
+    {
+      "filename" : "pubg_step1.png",
+      "idiom" : "universal",
+      "scale" : "1x"
+    },
     { "idiom" : "universal", "scale" : "2x" },
     { "idiom" : "universal", "scale" : "3x" }
   ],
