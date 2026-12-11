@@ -4,18 +4,14 @@ import WebKit
 
 // MARK: - ГЛАВНЫЙ ЭКРАН (Точка входа)
 struct ContentView: View {
-    // Эта переменная запоминает, активирован телефон или нет. 
-    // Даже если закрыть приложение, она сохранится в памяти телефона.
     @AppStorage("isActivated") var isActivated: Bool = false
     
     var body: some View {
         ZStack {
             if isActivated {
-                // Если ключ введен, показываем основное приложение
                 MainAppView()
                     .transition(.opacity)
             } else {
-                // Если нет — показываем экран блокировки
                 ActivationView()
                     .transition(.opacity)
             }
@@ -36,7 +32,6 @@ struct ActivationView: View {
 
     var body: some View {
         ZStack {
-            // Фон
             ZStack {
                 Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
                 Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
@@ -61,7 +56,6 @@ struct ActivationView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
                 
-                // Поле ввода ключа
                 TextField("XXXX-XXXX-XXXX", text: $licenseKey)
                     .textFieldStyle(PlainTextFieldStyle())
                     .padding()
@@ -76,7 +70,6 @@ struct ActivationView: View {
                     )
                     .padding(.horizontal, 30)
                 
-                // Кнопка активации
                 Button {
                     activateLicense()
                 } label: {
@@ -98,7 +91,6 @@ struct ActivationView: View {
                 
                 Spacer()
                 
-                // Блок с HWID (для отправки продавцу)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Ваш Device ID (HWID)").font(.system(size: 12, weight: .bold)).foregroundColor(.gray)
                     HStack {
@@ -118,7 +110,7 @@ struct ActivationView: View {
                 .padding(.bottom, 30)
             }
         }
-        .alert("Ошибка", isPresented: $showError) {
+        .alert("Ошибка активации", isPresented: $showError) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(errorMessage)
@@ -133,26 +125,24 @@ struct ActivationView: View {
         }
         
         isLoading = true
-        LicenseManager.shared.validateLicense(key: licenseKey, hwid: deviceID) { success in
+        LicenseManager.shared.validateLicense(key: licenseKey, hwid: deviceID) { success, errorMsg in
             isLoading = false
             if success {
-                // Если ключ верный — разблокируем приложение
                 withAnimation { isActivated = true }
             } else {
-                errorMessage = "Неверный ключ или он привязан к другому устройству."
+                errorMessage = errorMsg ?? "Неизвестная ошибка"
                 showError = true
             }
         }
     }
 }
 
-// MARK: - ОСНОВНОЕ ПРИЛОЖЕНИЕ (Ваши вкладки)
+// MARK: - ОСНОВНОЕ ПРИЛОЖЕНИЕ
 struct MainAppView: View {
     @State private var selectedTab: AppTab = .ram
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // ФОН
             ZStack {
                 Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
                 Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
@@ -176,7 +166,6 @@ struct MainAppView: View {
             }
             .padding(.bottom, 100)
 
-            // НИЖНЕЕ МЕНЮ
             customTabBar.padding(.horizontal, 20).padding(.bottom, 20)
         }
         .preferredColorScheme(.dark)
@@ -202,7 +191,6 @@ struct MainAppView: View {
     }
 }
 
-// MARK: - Вкладки (RAM, Network, PUBG, Info, Config)
 enum AppTab: String, CaseIterable, Identifiable {
     case ram = "RAM", net = "Net", pubg = "PUBG", info = "Info", config = "Config"
     var id: String { rawValue }
