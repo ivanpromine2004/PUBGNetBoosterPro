@@ -187,9 +187,18 @@ struct ContentView: View {
     }
 }
 
+// Вспомогательная структура для полноэкранного просмотра картинок
+struct ImageItem: Identifiable {
+    let id = UUID()
+    let name: String
+}
+
 // MARK: - Вкладка 3: PUBG Optimization
 struct PUBGView: View {
     private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
+    
+    // Состояние для открытия картинки на весь экран
+    @State private var selectedImage: ImageItem? = nil
     
     var body: some View {
         ScrollView {
@@ -245,7 +254,7 @@ struct PUBGView: View {
                 stepCard(
                     stepNumber: "5",
                     title: "Восстановление ресурсов",
-                    description: "Зайдите в меню «Восстановление» (гаечный ключ). Выберите «Обычное исправление» и галочку «Восстановление ресурсов», затем нажмите ОК. Это удалит поврежденные файлы и освободит память.",
+                    description: "Зайдите в меню «Восстановление» (гаечный ключ). Выберите «Обычное исправление» и галочку «Восстановление ресурсов», затем нажмите ОК.",
                     imageName: "pubg_step5"
                 )
 
@@ -288,9 +297,13 @@ struct PUBGView: View {
                 Spacer().frame(height: 20)
             }
         }
+        // Открытие картинки на весь экран
+        .fullScreenCover(item: $selectedImage) { item in
+            FullScreenImageView(imageName: item.name)
+        }
     }
 
-    // Универсальная карточка для шага
+    // Карточка шага (с возможностью нажать на картинку)
     private func stepCard(stepNumber: String, title: String, description: String, imageName: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
@@ -311,24 +324,51 @@ struct PUBGView: View {
                         .font(.system(size: 14))
                         .foregroundColor(.gray)
                         .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true) // Защита от обрезки текста
                 }
             }
             
-            // Блок для картинки (скриншота)
+            // Блок для картинки
             ZStack {
                 RoundedRectangle(cornerRadius: 12)
                     .fill(Color.black.opacity(0.3))
-                    .frame(height: 200)
+                    .frame(maxWidth: .infinity, minHeight: 180, maxHeight: 180) // Жесткие рамки
                 
-                Image(imageName)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(height: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.white.opacity(0.1), lineWidth: 1)
-                    )
+                if UIImage(named: imageName) != nil {
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFit() // Картинка видна целиком
+                        .frame(maxWidth: .infinity, maxHeight: 180)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                        )
+                        // Иконка "Лупа" в углу, показывающая что картинку можно нажать
+                        .overlay(
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(8)
+                                .background(Color.black.opacity(0.6))
+                                .clipShape(Circle())
+                                .padding(8),
+                            alignment: .bottomTrailing
+                        )
+                        .onTapGesture {
+                            // Открываем на весь экран
+                            selectedImage = ImageItem(name: imageName)
+                        }
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 30))
+                            .foregroundColor(.gray)
+                        Text("Нет скриншота: \(imageName)")
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+                    }
+                }
             }
             .padding(.top, 4)
         }
@@ -336,6 +376,91 @@ struct PUBGView: View {
         .background(cardColor)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding(.horizontal, 20)
+    }
+}
+
+// MARK: - Полноэкранный просмотр с зумом
+struct FullScreenImageView: View {
+    let imageName: String
+    @Environment(\.dismiss) var dismiss
+    
+    // Состояния для жестов зума и перетаскивания
+    @State private var scale: CGFloat = 1.0
+    @State private var lastScale: CGFloat = 1.0
+    @State private var offset: CGSize = .zero
+    @State private var lastOffset: CGSize = .zero
+    
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            
+            Image(imageName)
+                .resizable()
+                .scaledToFit()
+                .scaleEffect(scale)
+                .offset(offset)
+                // Жест "щипок" (зум)
+                .gesture(
+                    MagnificationGesture()
+                        .onChanged { value in
+                            let delta = value / lastScale
+                            lastScale = value
+                            scale *= delta
+                        }
+                        .onEnded { _ in
+                            lastScale = 1.0
+                            // Защита от слишком сильного уменьшения
+                            if scale < 1.0 {
+                                withAnimation { scale = 1.0; offset = .zero; lastOffset = .zero }
+                            }
+                        }
+                )
+                // Жест перетаскивания (когда приблизили)
+                .simultaneousGesture(
+                    DragGesture()
+                        .onChanged { value in
+                            if scale > 1.0 {
+                                offset = CGSize(
+                                    width: lastOffset.width + value.translation.width,
+                                    height: lastOffset.height + value.translation.height
+                                )
+                            }
+                        }
+                        .onEnded { _ in
+                            lastOffset = offset
+                        }
+                )
+                // Двойной тап для сброса зума
+                .onTapGesture(count: 2) {
+                    withAnimation {
+                        scale = 1.0
+                        offset = .zero
+                        lastOffset = .zero
+                    }
+                }
+            
+            // Кнопка закрытия
+            VStack {
+                HStack {
+                    Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 32))
+                            .foregroundColor(.white.opacity(0.8))
+                            .padding()
+                    }
+                }
+                Spacer()
+                
+                // Подсказка внизу
+                Text("Двумя пальцами для зума. Двойной тап для сброса.")
+                    .font(.caption)
+                    .foregroundColor(.white.opacity(0.5))
+                    .padding(.bottom, 20)
+            }
+        }
     }
 }
 
