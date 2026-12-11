@@ -117,6 +117,7 @@ struct ActivationView: View {
         }
     }
     
+    // 👇 ИСПРАВЛЕННАЯ ФУНКЦИЯ ЗДЕСЬ (добавлен errorMsg) 👇
     private func activateLicense() {
         if licenseKey.isEmpty {
             errorMessage = "Введите ключ."
