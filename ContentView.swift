@@ -6,6 +6,7 @@ enum AppTab: String, CaseIterable, Identifiable {
     case ram = "RAM"
     case systemInfo = "System Info"
     case pubg = "PUBG"
+    case network = "Network Test"
     case adapter = "Adapter"
 
     var id: String { rawValue }
@@ -15,7 +16,8 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .ram: return "Memory"
         case .systemInfo: return "System Info"
         case .pubg: return "PUBG Optimization"
-        case .adapter: return "Wi-Fi Adapter Setup"
+        case .network: return "Network Test"
+        case .adapter: return "Wi-Fi Setup"
         }
     }
 
@@ -24,6 +26,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .ram: return "memorychip"
         case .systemInfo: return "cpu"
         case .pubg: return "gamecontroller.fill"
+        case .network: return "network"
         case .adapter: return "wifi.router.fill"
         }
     }
@@ -63,6 +66,8 @@ struct ContentView: View {
                     SystemInfoView()
                 case .pubg:
                     PUBGView()
+                case .network:
+                    NetworkTestView()
                 case .adapter:
                     AdapterView()
                 }
@@ -120,7 +125,7 @@ struct ContentView: View {
 
             Spacer()
 
-            // Буква X по центру
+            // Стилизованная буква X
             Text("X")
                 .font(.system(size: 28, weight: .black, design: .rounded))
                 .foregroundColor(.white)
@@ -193,7 +198,7 @@ struct ContentView: View {
 
             Spacer()
 
-            Text("v1.7 (Stable & Full)")
+            Text("v2.0 (Ultimate)")
                 .font(.caption)
                 .foregroundColor(.gray.opacity(0.6))
                 .padding(.horizontal, 20)
@@ -467,10 +472,9 @@ struct SystemInfoView: View {
     }
 }
 
-// MARK: - Вкладка 3: PUBG Optimization (С умным Deep Link)
+// MARK: - Вкладка 3: PUBG Optimization
 struct PUBGView: View {
     @State private var selectedImage: ImageItem? = nil
-    @Environment(\.openURL) var openURL
     
     var body: some View {
         ScrollView {
@@ -491,28 +495,13 @@ struct PUBGView: View {
                 stepCard(stepNumber: "2", title: "Настройки сети", description: "Включите «Умную оптимизацию сети» и «Оптимизацию сети для защиты от потери пакетов» (ВКЛ).", imageName: "pubg_step2")
                 stepCard(stepNumber: "3", title: "Звуковые эффекты", description: "Отключите «Звуковые эффекты выстрелов в голову» и «в корпус» (ОТКЛ).", imageName: "pubg_step3")
                 stepCard(stepNumber: "4", title: "Сброс сессии", description: "Выйдите из аккаунта и зайдите снова. Это очистит кэш подключения к серверам.", imageName: "pubg_step4")
-                stepCard(stepNumber: "5", title: "Восстановление ресурсов", description: "Зайдите в «Восстановление» и выберите «Обычное исправление» + «Восстановление ресурсов».", imageName: "pubg_step5")
+                stepCard(stepNumber: "5", title: "Восстановление ресурсов", description: "Зайдите в «Восстановление» (гаечный ключ). Выберите «Обычное исправление» и галочку «Восстановление ресурсов», затем нажмите ОК.", imageName: "pubg_step5")
                 
                 stepCard(
                     stepNumber: "6",
-                    title: "Отключите обновление контента",
-                    description: "Настройки iOS → Основные → Обновление контента → Выкл.",
-                    imageName: "pubg_step6",
-                    deepLinkTitle: "Открыть настройки",
-                    deepLinkAction: {
-                        openSettings(path: "General")
-                    }
-                )
-                
-                stepCard(
-                    stepNumber: "7",
-                    title: "Уменьшение движения",
-                    description: "Настройки iOS → Универсальный доступ → Движение → Уменьшение движения (Вкл).",
-                    imageName: "pubg_step7",
-                    deepLinkTitle: "Открыть настройки",
-                    deepLinkAction: {
-                        openSettings(path: "ACCESSIBILITY")
-                    }
+                    title: "Восстановление ресурсов",
+                    description: "Жмите восстановление и выбираете эти два пункта (Обычное исправление и Восстановление ресурсов) и жмете ОКЕЙ.",
+                    imageName: "pubg_step6"
                 )
 
                 VStack(alignment: .leading, spacing: 10) {
@@ -541,7 +530,7 @@ struct PUBGView: View {
         }
     }
 
-    private func stepCard(stepNumber: String, title: String, description: String, imageName: String, deepLinkTitle: String? = nil, deepLinkAction: (() -> Void)? = nil) -> some View {
+    private func stepCard(stepNumber: String, title: String, description: String, imageName: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 Text(stepNumber)
@@ -561,22 +550,6 @@ struct PUBGView: View {
                         .foregroundColor(.gray)
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    
-                    if let deepLinkTitle = deepLinkTitle, let action = deepLinkAction {
-                        Button(action: action) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrow.up.forward.app.fill")
-                                Text(deepLinkTitle)
-                            }
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 12)
-                            .background(Color(red: 0.2, green: 0.5, blue: 0.9))
-                            .clipShape(Capsule())
-                        }
-                        .padding(.top, 6)
-                    }
                 }
             }
             
@@ -632,25 +605,183 @@ struct PUBGView: View {
         .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 5)
         .padding(.horizontal, 20)
     }
+}
 
-    private func openSettings(path: String) {
-        let deepLinkString = "App-Prefs:root=\(path)"
-        if let deepLinkURL = URL(string: deepLinkString), UIApplication.shared.canOpenURL(deepLinkURL) {
-            openURL(deepLinkURL)
-            return
+// MARK: - Вкладка 4: Network Test (Bufferbloat)
+struct NetworkTestView: View {
+    @State private var isTesting = false
+    @State private var idlePing: Double? = nil
+    @State private var loadPing: Double? = nil
+    @State private var downloadSpeed: Double? = nil
+    @State private var grade: String? = nil
+    @State private var gradeColor: Color = .gray
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Bufferbloat Тест")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("Проверка стабильности сети под нагрузкой. Идеальная сеть для PUBG должна иметь оценку А.")
+                        .font(.system(size: 14))
+                        .foregroundColor(.gray)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+
+                VStack(spacing: 20) {
+                    if let grade = grade {
+                        Text(grade)
+                            .font(.system(size: 80, weight: .black))
+                            .foregroundColor(gradeColor)
+                            .shadow(color: gradeColor.opacity(0.5), radius: 10)
+                    } else {
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 60))
+                            .foregroundColor(.gray.opacity(0.5))
+                            .padding(.vertical, 10)
+                    }
+
+                    HStack(spacing: 20) {
+                        VStack {
+                            Text("Idle Ping").font(.caption).foregroundColor(.gray)
+                            Text(idlePing != nil ? String(format: "%.0f ms", idlePing!) : "--")
+                                .font(.system(size: 20, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                        }
+                        VStack {
+                            Text("Load Ping").font(.caption).foregroundColor(.gray)
+                            Text(loadPing != nil ? String(format: "%.0f ms", loadPing!) : "--")
+                                .font(.system(size: 20, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                        }
+                        VStack {
+                            Text("Speed").font(.caption).foregroundColor(.gray)
+                            Text(downloadSpeed != nil ? String(format: "%.1f Mbps", downloadSpeed!) : "--")
+                                .font(.system(size: 20, weight: .bold, design: .rounded))
+                                .foregroundColor(.white)
+                        }
+                    }
+                    .padding(.vertical, 10)
+
+                    Button {
+                        runBufferbloatTest()
+                    } label: {
+                        HStack {
+                            if isTesting {
+                                ProgressView().tint(.white)
+                                Text("Тестирование...").font(.system(size: 16, weight: .bold))
+                            } else {
+                                Image(systemName: "bolt.fill")
+                                Text("Начать тест").font(.system(size: 16, weight: .bold))
+                            }
+                        }
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(LinearGradient(colors: [Color.blue, Color.purple], startPoint: .leading, endPoint: .trailing))
+                        .clipShape(Capsule())
+                    }
+                    .disabled(isTesting)
+                    .padding(.horizontal, 20)
+                }
+                .padding(24)
+                .background(.ultraThinMaterial)
+                .environment(\.colorScheme, .dark)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.15), lineWidth: 1))
+                .padding(.horizontal, 20)
+                
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Как это работает?")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(.white)
+                    Text("Тест замеряет пинг в спокойном состоянии (Idle), а затем начинает качать данные и замеряет пинг снова (Load). Если пинг сильно вырастает (Bufferbloat), ваш роутер не справляется с очередью пакетов, и в PUBG будут лаги.")
+                        .font(.system(size: 14))
+                        .foregroundColor(.gray)
+                        .lineSpacing(3)
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white.opacity(0.05))
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .padding(.horizontal, 20)
+
+                Spacer().frame(height: 20)
+            }
         }
-        if let appSettingsURL = URL(string: UIApplication.openSettingsURLString) {
-            openURL(appSettingsURL)
+    }
+
+    private func runBufferbloatTest() {
+        isTesting = true
+        idlePing = nil
+        loadPing = nil
+        downloadSpeed = nil
+        grade = nil
+        
+        Task {
+            let testURL = URL(string: "https://1.1.1.1")!
+            
+            var idleTimes: [Double] = []
+            for _ in 0..<5 {
+                let start = CFAbsoluteTimeGetCurrent()
+                _ = try? await URLSession.shared.data(from: testURL)
+                idleTimes.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
+            }
+            let avgIdle = idleTimes.reduce(0, +) / Double(idleTimes.count)
+            await MainActor.run { self.idlePing = avgIdle }
+            
+            guard let downloadURL = URL(string: "https://speed.cloudflare.com/__down?bytes=25000000") else { return }
+            
+            var loadTimes: [Double] = []
+            let startTime = CFAbsoluteTimeGetCurrent()
+            let downloadTask = URLSession.shared.dataTask(with: downloadURL)
+            downloadTask.resume()
+            
+            for _ in 0..<10 {
+                let start = CFAbsoluteTimeGetCurrent()
+                _ = try? await URLSession.shared.data(from: testURL)
+                loadTimes.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            
+            let endTime = CFAbsoluteTimeGetCurrent()
+            downloadTask.cancel()
+            
+            let avgLoad = loadTimes.reduce(0, +) / Double(loadTimes.count)
+            let duration = endTime - startTime
+            let mbps = (25.0 / duration) * 8.0
+            
+            await MainActor.run {
+                self.loadPing = avgLoad
+                self.downloadSpeed = mbps
+                let bloat = avgLoad - avgIdle
+                
+                if bloat <= 5 {
+                    self.grade = "A+"; self.gradeColor = .green
+                } else if bloat <= 30 {
+                    self.grade = "A"; self.gradeColor = .green
+                } else if bloat <= 60 {
+                    self.grade = "B"; self.gradeColor = .blue
+                } else if bloat <= 200 {
+                    self.grade = "C"; self.gradeColor = .yellow
+                } else if bloat <= 400 {
+                    self.grade = "D"; self.gradeColor = .orange
+                } else {
+                    self.grade = "F"; self.gradeColor = .red
+                }
+                
+                self.isTesting = false
+            }
         }
     }
 }
 
-// MARK: - Вкладка 4: Adapter (Тест сети)
+// MARK: - Вкладка 5: Adapter (Скриншоты и описания)
 struct AdapterView: View {
-    @State private var isTesting = false
-    @State private var pingResult: Double? = nil
-    @State private var jitterResult: Double? = nil
-    @State private var packetLossResult: Double? = nil
+    @State private var selectedImage: ImageItem? = nil
     
     var body: some View {
         ScrollView {
@@ -659,7 +790,7 @@ struct AdapterView: View {
                     Text("Настройка роутера")
                         .font(.system(size: 22, weight: .bold))
                         .foregroundColor(.white)
-                    Text("Гайд по настройке Wi-Fi через 192.168.0.1 для снижения пинга.")
+                    Text("Скриншоты и правильные настройки для роутеров (Ростелеком, TP-Link и др.).")
                         .font(.system(size: 14))
                         .foregroundColor(.gray)
                 }
@@ -667,135 +798,62 @@ struct AdapterView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
 
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Image(systemName: "network")
-                            .font(.system(size: 20))
-                            .foregroundColor(Color(red: 0.25, green: 0.85, blue: 0.98))
-                        Text("Тест сети (Cloudflare)")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(.white)
-                        Spacer()
-                    }
-                    
-                    if let ping = pingResult, let jitter = jitterResult, let loss = packetLossResult {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading) {
-                                Text("Ping").font(.caption).foregroundColor(.gray)
-                                Text(String(format: "%.0f ms", ping))
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                                    .foregroundColor(ping < 60 ? .green : (ping < 100 ? .yellow : .red))
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            
-                            VStack(alignment: .leading) {
-                                Text("Jitter").font(.caption).foregroundColor(.gray)
-                                Text(String(format: "%.0f ms", jitter))
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                                    .foregroundColor(jitter < 10 ? .green : (jitter < 30 ? .yellow : .red))
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            
-                            VStack(alignment: .leading) {
-                                Text("Loss").font(.caption).foregroundColor(.gray)
-                                Text(String(format: "%.0f %%", loss))
-                                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                                    .foregroundColor(loss == 0 ? .green : (loss < 5 ? .yellow : .red))
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .padding(.vertical, 8)
-                    }
-                    
-                    Button {
-                        runNetworkTest()
-                    } label: {
-                        HStack {
-                            if isTesting {
-                                ProgressView().tint(.white)
-                                Text("Замер...").font(.system(size: 14, weight: .semibold))
-                            } else {
-                                Image(systemName: "bolt.horizontal.fill")
-                                Text("Проверить сеть").font(.system(size: 14, weight: .semibold))
-                            }
-                        }
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Color(red: 0.2, green: 0.5, blue: 0.9))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .disabled(isTesting)
-                }
-                .padding(18)
-                .background(.ultraThinMaterial)
-                .environment(\.colorScheme, .dark)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.15), lineWidth: 1))
-                .padding(.horizontal, 20)
+                // Шаг 1
+                adapterStepCard(
+                    step: "1",
+                    title: "Ищем раздел WLAN",
+                    description: "Зайдите в панель роутера (192.168.0.1), найдите верхнее меню и нажмите на вкладку «WLAN» (или «Wi-Fi»).",
+                    imageName: "adapter_step1"
+                )
 
-                glassCard(icon: "safari.fill", title: "1. Вход в панель роутера", description: "Откройте Safari и введите адрес 192.168.0.1 (или 192.168.1.1). Введите логин и пароль.")
-                glassCard(icon: "wifi", title: "2. Выбор канала Wi-Fi", description: "Зайдите в настройки беспроводной сети (Wireless). Для 2.4 ГГц выберите канал 1, 6 или 11.")
-                glassCard(icon: "antenna.radiowaves.left.and.right", title: "3. Ширина канала", description: "Для 2.4 ГГц установите ширину 20 МГц. Для 5 ГГц — 40 или 80 МГц.")
-                
+                // Шаг 2
+                adapterStepCard(
+                    step: "2",
+                    title: "Основные настройки",
+                    description: "Выберите «Базовые настройки». Убедитесь, что режим — «AP». Для канала лучше выбрать 1, 6 или 11 (для 2.4 ГГц), мощность передатчика — 100% (максимальная). Если есть страна — выберите США.",
+                    imageName: "adapter_step2"
+                )
+
+                // Шаг 3
+                adapterStepCard(
+                    step: "3",
+                    title: "Расширенные настройки",
+                    description: "Включите «TX beamforming», «MU MIMO», «Короткий защитный интервал» и «Поддержка WMM». Поставьте «Короткую преамбулу». Выключите «Изоляцию клиентов».",
+                    imageName: "adapter_step3"
+                )
+
+                // Шаг 4
+                adapterStepCard(
+                    step: "4",
+                    title: "Настройки WAN (Интернет)",
+                    description: "Обязательно включите QoS (приоритет игрового трафика) и NAPT. MTU ставьте 1400, чтобы избежать фрагментации пакетов (снижает пинг).",
+                    imageName: "adapter_step4"
+                )
+
+                // Шаг 5
+                adapterStepCard(
+                    step: "5",
+                    title: "Статус системы",
+                    description: "Проверьте версию прошивки во вкладке «Статус». Если она старая, обновите её — это может решить проблемы с обрывами Wi-Fi.",
+                    imageName: "adapter_step5"
+                )
+
                 Spacer().frame(height: 20)
             }
         }
-    }
-    
-    private func runNetworkTest() {
-        isTesting = true
-        pingResult = nil
-        jitterResult = nil
-        packetLossResult = nil
-        
-        Task {
-            let url = URL(string: "https://1.1.1.1")!
-            var times: [Double] = []
-            var lost = 0
-            let attempts = 10
-            
-            for _ in 0..<attempts {
-                let start = CFAbsoluteTimeGetCurrent()
-                do {
-                    let (_, _) = try await URLSession.shared.data(from: url)
-                    times.append((CFAbsoluteTimeGetCurrent() - start) * 1000)
-                } catch {
-                    lost += 1
-                }
-            }
-            
-            await MainActor.run {
-                if !times.isEmpty {
-                    let average = times.reduce(0, +) / Double(times.count)
-                    packetLossResult = (Double(lost) / Double(attempts)) * 100
-                    
-                    var jitterSum: Double = 0
-                    if times.count > 1 {
-                        for i in 1..<times.count {
-                            jitterSum += abs(times[i] - times[i-1])
-                        }
-                    }
-                    jitterResult = times.count > 1 ? jitterSum / Double(times.count - 1) : 0
-                    pingResult = average
-                } else {
-                    pingResult = 0
-                    jitterResult = 0
-                    packetLossResult = 100
-                }
-                isTesting = false
-            }
+        .fullScreenCover(item: $selectedImage) { item in
+            FullScreenImageView(imageName: item.name)
         }
     }
-    
-    private func glassCard(icon: String, title: String, description: String) -> some View {
+
+    private func adapterStepCard(step: String, title: String, description: String, imageName: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: icon)
-                    .font(.system(size: 20))
-                    .foregroundColor(Color(red: 0.25, green: 0.85, blue: 0.98))
+                Text(step)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
                     .frame(width: 28, height: 28)
-                    .background(Color.white.opacity(0.1))
+                    .background(Color.blue)
                     .clipShape(Circle())
                 
                 VStack(alignment: .leading, spacing: 4) {
@@ -810,9 +868,49 @@ struct AdapterView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.black.opacity(0.3))
+                    .frame(maxWidth: .infinity, minHeight: 200, maxHeight: 200)
+                
+                if UIImage(named: imageName) != nil {
+                    Image(imageName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 200)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(Color.white.opacity(0.2), lineWidth: 1)
+                        )
+                        .overlay(
+                            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(8)
+                                .background(.ultraThinMaterial)
+                                .clipShape(Circle())
+                                .padding(8),
+                            alignment: .bottomTrailing
+                        )
+                        .onTapGesture {
+                            selectedImage = ImageItem(name: imageName)
+                        }
+                } else {
+                    VStack(spacing: 8) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 30))
+                            .foregroundColor(.gray)
+                        Text("Добавьте: \(imageName)")
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+                    }
+                }
+            }
+            .padding(.top, 4)
         }
         .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .background(.ultraThinMaterial)
         .environment(\.colorScheme, .dark)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -820,6 +918,7 @@ struct AdapterView: View {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(Color.white.opacity(0.15), lineWidth: 1)
         )
+        .shadow(color: .black.opacity(0.3), radius: 10, x: 0, y: 5)
         .padding(.horizontal, 20)
     }
 }
