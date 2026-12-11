@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum AppTab: String, CaseIterable, Identifiable {
     case ram = "RAM"
@@ -186,11 +187,17 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Вкладка 3: Config (Скачивание профиля в Safari)
+// MARK: - Вкладка 3: Config (Обновленный механизм установки)
 struct ConfigView: View {
-    // ✅ РАБОЧАЯ ССЫЛКА на ваш профиль (raw.githack — отдаёт правильный MIME для iOS)
+    // Ссылка на ваш профиль через raw.githack (отдаёт правильный MIME-тип)
     private let profileURLString = "https://raw.githack.com/ivanpromine2004/IOStun-Game-Max.mobileconfig/main/IOStun-Game-Max.mobileconfig"
+    
     @State private var statusMessage: String? = nil
+    @State private var isDownloading = false
+    
+    // Состояния для показа системного меню установки
+    @State private var showInstallMenu = false
+    @State private var profileFileURL: URL? = nil
 
     private let cardColor = Color(red: 0.08, green: 0.09, blue: 0.12)
 
@@ -207,13 +214,13 @@ struct ConfigView: View {
                             Text("IOStun Game Max")
                                 .font(.system(size: 18, weight: .bold))
                                 .foregroundColor(.white)
-                            Text("Формат .mobileconfig • Откроется в Safari")
+                            Text("Формат .mobileconfig • Установка профиля")
                                 .font(.system(size: 13))
                                 .foregroundColor(.gray)
                         }
                     }
 
-                    Text("Нажмите кнопку ниже, чтобы открыть ссылку в Safari и скачать конфигурационный профиль. После загрузки перейдите в Настройки → Основные → VPN и управление устройством и установите профиль.")
+                    Text("Нажмите кнопку ниже. Приложение скачает профиль и откроет системное меню. Выберите «Установить профиль», чтобы перейти в Настройки.")
                         .font(.system(size: 14))
                         .foregroundColor(.gray)
                         .lineSpacing(3)
@@ -224,12 +231,18 @@ struct ConfigView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
                 Button {
-                    openProfileInSafari()
+                    downloadProfile()
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "safari")
-                            .font(.system(size: 18, weight: .semibold))
-                        Text("Download in Safari")
+                        if isDownloading {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "square.and.arrow.down.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                        }
+                        
+                        Text(isDownloading ? "Скачивание..." : "Установить профиль")
                             .font(.system(size: 17, weight: .semibold))
                     }
                     .foregroundColor(.white)
@@ -247,6 +260,7 @@ struct ConfigView: View {
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
+                .disabled(isDownloading)
 
                 if let statusMessage {
                     Text(statusMessage)
@@ -257,20 +271,71 @@ struct ConfigView: View {
             }
             .padding(20)
         }
+        .sheet(isPresented: $showInstallMenu) {
+            if let url = profileFileURL {
+                DocumentInteractionView(url: url)
+            }
+        }
     }
 
-    private func openProfileInSafari() {
-        guard let url = URL(string: profileURLString), url.scheme?.lowercased() == "https" else {
-            statusMessage = "Укажите корректную HTTPS-ссылку на .mobileconfig"
+    private func downloadProfile() {
+        guard let url = URL(string: profileURLString) else {
+            statusMessage = "Некорректная ссылка на профиль"
             return
         }
-
-        UIApplication.shared.open(url) { success in
-            statusMessage = success
-                ? "Открыт Safari для загрузки профиля"
-                : "Не удалось открыть ссылку в Safari"
-        }
+        
+        isDownloading = true
+        statusMessage = nil
+        
+        URLSession.shared.downloadTask(with: url) { localURL, response, error in
+            DispatchQueue.main.async {
+                self.isDownloading = false
+                
+                guard let localURL = localURL, error == nil else {
+                    self.statusMessage = "Ошибка сети. Проверьте интернет."
+                    return
+                }
+                
+                let destinationURL = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("IOStun-Game-Max.mobileconfig")
+                
+                try? FileManager.default.removeItem(at: destinationURL)
+                
+                do {
+                    try FileManager.default.moveItem(at: localURL, to: destinationURL)
+                    self.profileFileURL = destinationURL
+                    self.showInstallMenu = true
+                    self.statusMessage = "Выберите «Установить» в появившемся меню."
+                } catch {
+                    self.statusMessage = "Ошибка сохранения файла"
+                }
+            }
+        }.resume()
     }
+}
+
+// MARK: - Помощник для вызова системного окна установки
+struct DocumentInteractionView: UIViewControllerRepresentable {
+    let url: URL
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let controller = UIDocumentInteractionController(url: url)
+        controller.name = "IOStun-Game-Max.mobileconfig"
+        controller.uti = "com.apple.mobileconfig"
+        
+        let vc = UIViewController()
+        vc.view.backgroundColor = .clear
+        
+        // Вызываем системное меню "Поделиться / Установить" с задержкой,
+        // чтобы SwiftUI успел отобразить прозрачный экран
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            controller.presentOptionsMenu(from: vc.view.frame, in: vc.view, animated: true)
+        }
+        
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
 
 // MARK: - Вкладка 1: RAM
