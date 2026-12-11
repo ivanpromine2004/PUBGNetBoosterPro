@@ -32,6 +32,7 @@ struct ActivationView: View {
 
     var body: some View {
         ZStack {
+            // Фон
             ZStack {
                 Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
                 Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
@@ -56,6 +57,7 @@ struct ActivationView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
                 
+                // Поле ввода ключа
                 TextField("XXXX-XXXX-XXXX", text: $licenseKey)
                     .textFieldStyle(PlainTextFieldStyle())
                     .padding()
@@ -70,6 +72,7 @@ struct ActivationView: View {
                     )
                     .padding(.horizontal, 30)
                 
+                // Кнопка активации
                 Button {
                     activateLicense()
                 } label: {
@@ -91,6 +94,7 @@ struct ActivationView: View {
                 
                 Spacer()
                 
+                // Блок с HWID
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Ваш Device ID (HWID)").font(.system(size: 12, weight: .bold)).foregroundColor(.gray)
                     HStack {
@@ -117,7 +121,7 @@ struct ActivationView: View {
         }
     }
     
-    // 👇 ИСПРАВЛЕННАЯ ФУНКЦИЯ ЗДЕСЬ (добавлен errorMsg) 👇
+    // 👇 ИСПРАВЛЕННАЯ ФУНКЦИЯ (добавлен errorMsg) 👇
     private func activateLicense() {
         if licenseKey.isEmpty {
             errorMessage = "Введите ключ."
@@ -144,6 +148,7 @@ struct MainAppView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            // ФОН
             ZStack {
                 Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
                 Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
@@ -167,6 +172,7 @@ struct MainAppView: View {
             }
             .padding(.bottom, 100)
 
+            // НИЖНЕЕ МЕНЮ
             customTabBar.padding(.horizontal, 20).padding(.bottom, 20)
         }
         .preferredColorScheme(.dark)
@@ -192,6 +198,7 @@ struct MainAppView: View {
     }
 }
 
+// MARK: - Вкладки
 enum AppTab: String, CaseIterable, Identifiable {
     case ram = "RAM", net = "Net", pubg = "PUBG", info = "Info", config = "Config"
     var id: String { rawValue }
@@ -209,6 +216,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 
 struct ImageItem: Identifiable { let id = UUID(); let name: String }
 
+// MARK: - Config
 struct ConfigView: View {
     private let profileURLString = "https://cdn.jsdelivr.net/gh/ivanpromine2004/PUBGNetBoosterPro@main/1ms.mobileconfig"
 
@@ -238,6 +246,7 @@ struct ConfigView: View {
     }
 }
 
+// MARK: - RAM
 struct RAMView: View {
     @State private var snap = MemoryStats.snapshot()
     @State private var isCleaning = false
@@ -309,6 +318,7 @@ struct RAMView: View {
     }
 }
 
+// MARK: - Network
 struct NetworkTestView: View {
     @State private var isTesting = false
     @State private var idlePing: Double? = nil
@@ -397,6 +407,7 @@ struct NetworkTestView: View {
     }
 }
 
+// MARK: - PUBG
 struct PUBGView: View {
     @State private var selectedImage: ImageItem? = nil
     var body: some View {
@@ -437,6 +448,7 @@ struct PUBGView: View {
     }
 }
 
+// MARK: - Info
 struct SystemInfoView: View {
     @State private var info = MemoryStats.getDeviceInfo()
     var body: some View {
@@ -465,6 +477,7 @@ struct SystemInfoView: View {
     }
 }
 
+// MARK: - FullScreenImage
 struct FullScreenImageView: View {
     let imageName: String
     @Environment(\.dismiss) var dismiss
