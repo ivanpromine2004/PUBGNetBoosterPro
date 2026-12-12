@@ -4,12 +4,12 @@
 <dict>
     <key>PayloadContent</key>
     <array>
-        <!-- Payload 1: Restrictions -->
+        <!-- 1. Ограничения -->
         <dict>
             <key>PayloadType</key>
             <string>com.apple.applicationaccess</string>
             <key>PayloadIdentifier</key>
-            <string>com.yourdomain.maxboost.restrictions</string>
+            <string>com.unico.memorycleaner.restrictions</string>
             <key>PayloadUUID</key>
             <string>9C71D4E2-3A58-4F1B-A620-7E4B91C82011</string>
             <key>PayloadVersion</key>
@@ -17,65 +17,86 @@
             <key>PayloadDisplayName</key>
             <string>Max Performance &amp; Privacy</string>
             <key>PayloadDescription</key>
-            <string>Отключение телеметрии, фоновых задач и принудительная локальная обработка</string>
-
-            <key>allowDiagnosticSubmission</key>            <false/>
-            <key>allowApplePersonalizedAdvertising</key>    <false/>
-            <key>allowSiriSuggestions</key>                 <false/>
-            <key>forceOnDeviceOnlyDictation</key>           <true/>
-            <key>forceOnDeviceOnlyTranslation</key>         <true/>
-            <key>allowExternalIntelligenceIntegrations</key><false/>
-            <key>allowExternalIntelligenceIntegrationsSignIn</key><false/>
-            <key>allowActivityContinuation</key>            <false/>
-            <key>allowAutomaticSyncWhileRoaming</key>       <false/>
-            <key>allowAppClips</key>                        <false/>
-            <key>allowUntrustedTLSPrompt</key>              <false/>
+            <string>Отключение телеметрии, рекламы, Siri и фоновых задач</string>
+            
+            <!-- Телеметрия и реклама -->
+            <key>allowDiagnosticSubmission</key> <false/>
+            <key>allowApplePersonalizedAdvertising</key> <false/>
+            <key>forceLimitAdTracking</key> <true/>
+            
+            <!-- Siri и ИИ (Офлайн-режим) -->
+            <key>allowAssistantUserGeneratedContent</key> <false/>
+            <key>forceOnDeviceOnlyDictation</key> <true/>
+            <key>forceOnDeviceOnlyTranslation</key> <true/>
+            <key>allowExternalIntelligenceIntegrations</key> <false/>
+            <key>allowExternalIntelligenceIntegrationsSignIn</key> <false/>
+            <key>allowSpotlightInternetResults</key> <false/>
+            
+            <!-- Экономия ОЗУ и процессора -->
+            <key>allowPredictiveKeyboard</key> <false/>
+            <key>allowAutoCorrection</key> <false/>
+            <key>allowAppStoreAutomaticAppDownloads</key> <false/>
+            <key>allowActivityContinuation</key> <false/>
+            
+            <!-- Безопасность и сеть -->
+            <key>allowAutomaticSyncWhileRoaming</key> <false/>
+            <key>allowAppClips</key> <false/>
+            <key>allowUntrustedTLSPrompt</key> <false/>
         </dict>
 
-        <!-- Payload 2: DNS-over-HTTPS (Cloudflare) -->
+        <!-- 2. DNS-фильтр AdGuard (Блокировка рекламы и ускорение сети) -->
         <dict>
             <key>PayloadType</key>
             <string>com.apple.dnsSettings.managed</string>
             <key>PayloadIdentifier</key>
-            <string>com.yourdomain.maxboost.dns</string>
+            <string>com.unico.memorycleaner.dns</string>
             <key>PayloadUUID</key>
             <string>4E82B1F6-9D34-42A8-B105-6C3F82E91022</string>
             <key>PayloadVersion</key>
             <integer>1</integer>
             <key>PayloadDisplayName</key>
-            <string>Cloudflare DoH</string>
+            <string>AdGuard DNS Shield</string>
             <key>PayloadDescription</key>
-            <string>Системный DNS-over-HTTPS для максимальной скорости и приватности</string>
+            <string>Блокировка рекламы и трекеров на уровне системы</string>
             <key>DNSSettings</key>
             <dict>
-                <key>DNSProtocol</key>
-                <string>HTTPS</string>
-                <key>ServerURL</key>
-                <string>https://cloudflare-dns.com/dns-query</string>
+                <key>DNSProtocol</key> <string>HTTPS</string>
+                <key>ServerURL</key> <string>https://dns.adguard-dns.com/dns-query</string>
                 <key>ServerAddresses</key>
                 <array>
-                    <string>1.1.1.1</string>
-                    <string>1.0.0.1</string>
-                    <string>2606:4700:4700::1111</string>
-                    <string>2606:4700:4700::1001</string>
+                    <string>94.140.14.14</string>
+                    <string>94.140.15.15</string>
+                    <string>2a10:50c0::ad1:ff</string>
+                    <string>2a10:50c0::ad2:ff</string>
                 </array>
             </dict>
         </dict>
+
+        <!-- 3. Wi-Fi Оптимизация (Фиксация MAC для QoS в роутере) -->
+        <dict>
+            <key>PayloadType</key>
+            <string>com.apple.wifi.managed</string>
+            <key>PayloadIdentifier</key>
+            <string>com.unico.memorycleaner.wifi</string>
+            <key>PayloadUUID</key>
+            <string>7B19A5C3-6E42-48D7-9F14-3A8D62B54099</string>
+            <key>PayloadVersion</key>
+            <integer>1</integer>
+            <key>PayloadDisplayName</key>
+            <string>Wi-Fi Optimization</string>
+            <key>PayloadDescription</key>
+            <string>Отключение рандомизации MAC для приоритета трафика</string>
+            <key>DisableAssociationMACRandomization</key> <true/>
+            <key>ServiceProviderRoamingEnabled</key> <false/>
+        </dict>
     </array>
 
-    <key>PayloadType</key>
-    <string>Configuration</string>
-    <key>PayloadIdentifier</key>
-    <string>com.yourdomain.maxboost.profile</string>
-    <key>PayloadUUID</key>
-    <string>8A4E21B0-4C19-4E3A-9D71-2F6C8B104A11</string>
-    <key>PayloadVersion</key>
-    <integer>1</integer>
-    <key>PayloadDisplayName</key>
-    <string>Max Boost Profile</string>
-    <key>PayloadDescription</key>
-    <string>Максимальный профиль для оптимизации и приватности</string>
-    <key>PayloadRemovalDisallowed</key>
-    <false/>
+    <key>PayloadType</key> <string>Configuration</string>
+    <key>PayloadIdentifier</key> <string>com.unico.memorycleaner.profile</string>
+    <key>PayloadUUID</key> <string>8A4E21B0-4C19-4E3A-9D71-2F6C8B104A11</string>
+    <key>PayloadVersion</key> <integer>1</integer>
+    <key>PayloadDisplayName</key> <string>Max Boost Profile</string>
+    <key>PayloadDescription</key> <string>Максимальный профиль для оптимизации и приватности</string>
+    <key>PayloadRemovalDisallowed</key> <false/>
 </dict>
 </plist>
