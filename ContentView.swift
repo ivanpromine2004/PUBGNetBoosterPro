@@ -19,6 +19,44 @@ struct ContentView: View {
     }
 }
 
+// MARK: - АНИМИРОВАННЫЙ ФОН (Liquid Glass)
+struct LiquidBackground: View {
+    @State private var animate = false
+    
+    var body: some View {
+        ZStack {
+            Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
+            
+            // Синее пятно
+            Circle()
+                .fill(Color(red: 0.1, green: 0.4, blue: 0.9).opacity(0.4))
+                .frame(width: 350, height: 350)
+                .blur(radius: 80)
+                .offset(x: animate ? -120 : 120, y: animate ? -200 : -350)
+            
+            // Фиолетовое пятно
+            Circle()
+                .fill(Color(red: 0.6, green: 0.1, blue: 0.8).opacity(0.3))
+                .frame(width: 300, height: 300)
+                .blur(radius: 80)
+                .offset(x: animate ? 150 : -50, y: animate ? 300 : 150)
+            
+            // Розовое пятно для сочности
+            Circle()
+                .fill(Color(red: 0.9, green: 0.2, blue: 0.4).opacity(0.15))
+                .frame(width: 250, height: 250)
+                .blur(radius: 70)
+                .offset(x: animate ? -80 : 80, y: animate ? 100 : -100)
+        }
+        .ignoresSafeArea()
+        .onAppear {
+            withAnimation(.easeInOut(duration: 8.0).repeatForever(autoreverses: true)) {
+                animate = true
+            }
+        }
+    }
+}
+
 // MARK: - ЭКРАН АКТИВАЦИИ
 struct ActivationView: View {
     @AppStorage("isActivated") var isActivated: Bool = false
@@ -32,44 +70,46 @@ struct ActivationView: View {
 
     var body: some View {
         ZStack {
-            ZStack {
-                Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
-                Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
-                Circle().fill(Color(red: 0.4, green: 0.1, blue: 0.6).opacity(0.3)).frame(width: 350, height: 350).blur(radius: 100).offset(x: 150, y: 200)
-            }.ignoresSafeArea()
+            LiquidBackground()
 
             VStack(spacing: 24) {
                 Spacer()
                 
                 Image(systemName: "lock.shield.fill")
-                    .font(.system(size: 70))
-                    .foregroundColor(.blue)
-                    .shadow(color: .blue.opacity(0.5), radius: 15)
+                    .font(.system(size: 80))
+                    .foregroundStyle(
+                        LinearGradient(colors: [.cyan, .blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
+                    .shadow(color: .blue.opacity(0.5), radius: 20)
                 
                 Text("Требуется активация")
-                    .font(.system(size: 24, weight: .bold))
+                    .font(.system(size: 26, weight: .bold))
                     .foregroundColor(.white)
                 
                 Text("Введите ключ, который вы получили после покупки. Он привяжется только к этому устройству.")
-                    .font(.system(size: 14))
+                    .font(.system(size: 15))
                     .foregroundColor(.gray)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
+                    .lineSpacing(3)
                 
+                // Стеклянное поле ввода
                 TextField("XXXX-XXXX-XXXX", text: $licenseKey)
                     .textFieldStyle(PlainTextFieldStyle())
                     .padding()
-                    .background(Color.black.opacity(0.5))
-                    .cornerRadius(12)
+                    .background(.ultraThinMaterial)
+                    .environment(\.colorScheme, .dark)
+                    .cornerRadius(16)
                     .foregroundColor(.white)
                     .textInputAutocapitalization(.characters)
                     .disableAutocorrection(true)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 12)
+                        RoundedRectangle(cornerRadius: 16)
                             .stroke(Color.white.opacity(0.2), lineWidth: 1)
                     )
                     .padding(.horizontal, 30)
                 
+                // Кнопка активации
                 Button {
                     activateLicense()
                 } label: {
@@ -77,39 +117,49 @@ struct ActivationView: View {
                         if isLoading {
                             ProgressView().tint(.white)
                         } else {
-                            Text("Активировать").font(.system(size: 17, weight: .bold))
+                            Text("Активировать").font(.system(size: 18, weight: .bold))
                         }
                     }
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 55)
-                    .background(Color.blue)
+                    .frame(height: 60)
+                    .background(
+                        LinearGradient(colors: [Color.blue, Color.purple], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    )
                     .clipShape(Capsule())
+                    .shadow(color: .blue.opacity(0.4), radius: 15, x: 0, y: 8)
                 }
                 .disabled(isLoading)
                 .padding(.horizontal, 30)
                 
                 Spacer()
                 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Ваш Device ID (HWID)").font(.system(size: 12, weight: .bold)).foregroundColor(.gray)
+                // Блок с HWID
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Ваш Device ID (HWID)").font(.system(size: 13, weight: .bold)).foregroundColor(.gray)
                     HStack {
-                        Text(deviceID).font(.system(size: 11, design: .monospaced)).foregroundColor(.white).lineLimit(1)
+                        Text(deviceID).font(.system(size: 12, design: .monospaced)).foregroundColor(.white).lineLimit(1)
                         Spacer()
                         Button {
                             UIPasteboard.general.string = deviceID
                             isCopied = true
                             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { isCopied = false }
                         } label: {
-                            Image(systemName: isCopied ? "checkmark.circle.fill" : "doc.on.doc").foregroundColor(.blue)
+                            Image(systemName: isCopied ? "checkmark.circle.fill" : "doc.on.doc")
+                                .foregroundColor(.cyan)
                         }
                     }
-                    .padding(12).background(Color.black.opacity(0.5)).clipShape(RoundedRectangle(cornerRadius: 10))
+                    .padding(16)
+                    .background(.ultraThinMaterial)
+                    .environment(\.colorScheme, .dark)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.1), lineWidth: 1))
                 }
                 .padding(.horizontal, 30)
                 .padding(.bottom, 30)
             }
         }
+        .preferredColorScheme(.dark)
         .alert("Ошибка активации", isPresented: $showError) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -125,7 +175,6 @@ struct ActivationView: View {
         }
         
         isLoading = true
-        // ИСПРАВЛЕНО: добавлен errorMsg
         LicenseManager.shared.validateLicense(key: licenseKey, hwid: deviceID) { success, errorMsg in
             isLoading = false
             if success {
@@ -144,18 +193,19 @@ struct MainAppView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            ZStack {
-                Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
-                Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
-                Circle().fill(Color(red: 0.4, green: 0.1, blue: 0.6).opacity(0.3)).frame(width: 350, height: 350).blur(radius: 100).offset(x: 150, y: 200)
-            }.ignoresSafeArea()
+            LiquidBackground()
 
             VStack(spacing: 0) {
                 HStack {
-                    Text(selectedTab.title).font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    Text(selectedTab.title)
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(.white)
+                        .shadow(color: .black.opacity(0.3), radius: 5)
                     Spacer()
                 }
-                .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 10)
+                .padding(.horizontal, 24)
+                .padding(.top, 20)
+                .padding(.bottom, 10)
 
                 switch selectedTab {
                 case .ram: RAMView()
@@ -165,9 +215,12 @@ struct MainAppView: View {
                 case .config: ConfigView()
                 }
             }
-            .padding(.bottom, 100)
+            .padding(.bottom, 110)
 
-            customTabBar.padding(.horizontal, 20).padding(.bottom, 20)
+            // Плавающее нижнее меню (Liquid Glass)
+            customTabBar
+                .padding(.horizontal, 24)
+                .padding(.bottom, 30)
         }
         .preferredColorScheme(.dark)
     }
@@ -176,19 +229,28 @@ struct MainAppView: View {
         HStack {
             ForEach(AppTab.allCases) { tab in
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { selectedTab = tab }
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { selectedTab = tab }
                 } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: tab.icon).font(.system(size: 20, weight: .semibold))
-                            .foregroundColor(selectedTab == tab ? .white : .gray).padding(12)
-                            .background(Circle().fill(selectedTab == tab ? Color.blue.opacity(0.5) : Color.clear).blur(radius: selectedTab == tab ? 10 : 0))
+                    VStack(spacing: 6) {
+                        Image(systemName: tab.icon).font(.system(size: 22, weight: .semibold))
+                            .foregroundColor(selectedTab == tab ? .white : .gray)
+                            .padding(14)
+                            .background(
+                                Circle()
+                                    .fill(selectedTab == tab ? Color.blue.opacity(0.4) : Color.clear)
+                                    .shadow(color: selectedTab == tab ? .blue.opacity(0.5) : .clear, radius: 10)
+                            )
                         Text(tab.rawValue).font(.system(size: 10, weight: .medium)).foregroundColor(selectedTab == tab ? .white : .gray)
                     }.frame(maxWidth: .infinity)
                 }
             }
         }
-        .padding(.vertical, 12).padding(.horizontal, 10).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
-        .clipShape(Capsule()).overlay(Capsule().stroke(Color.white.opacity(0.1), lineWidth: 1))
+        .padding(.vertical, 12).padding(.horizontal, 10)
+        .background(.ultraThinMaterial)
+        .environment(\.colorScheme, .dark)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.15), lineWidth: 1))
+        .shadow(color: .black.opacity(0.5), radius: 20, x: 0, y: 10)
     }
 }
 
@@ -216,24 +278,41 @@ struct ConfigView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Spacer().frame(height: 20)
-            VStack(alignment: .leading, spacing: 16) {
-                Image(systemName: "doc.badge.gearshape").font(.system(size: 32)).foregroundColor(.white)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Profile").font(.system(size: 20, weight: .bold)).foregroundColor(.white)
-                    Text("Max Boost 1ms Optimization").font(.system(size: 13, weight: .medium)).foregroundColor(.gray)
+            Spacer().frame(height: 10)
+            VStack(alignment: .leading, spacing: 20) {
+                HStack {
+                    Image(systemName: "doc.badge.gearshape")
+                        .font(.system(size: 40))
+                        .foregroundStyle(LinearGradient(colors: [.cyan, .blue], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Spacer()
                 }
+                
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Configuration Profile").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
+                    Text("Max Boost 1ms Optimization").font(.system(size: 15, weight: .medium)).foregroundColor(.gray)
+                }
+                
                 Button {
                     guard let url = URL(string: profileURLString) else { return }
                     UIApplication.shared.open(url, options: [:], completionHandler: nil)
                 } label: {
-                    Text("Download").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 50).background(Color.blue).clipShape(Capsule())
-                }.padding(.top, 10)
-                Text("After downloading, open the file in the Files app to install the profile.").font(.system(size: 11)).foregroundColor(.gray).lineSpacing(2)
+                    Text("Download Profile")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 55)
+                        .background(LinearGradient(colors: [Color.blue, Color.purple], startPoint: .leading, endPoint: .trailing))
+                        .clipShape(Capsule())
+                }
+                .padding(.top, 10)
+                
+                Text("After downloading, open the file in the Files app to install the profile.").font(.system(size: 12)).foregroundColor(.gray).lineSpacing(3)
             }
-            .padding(24).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
+            .padding(24)
+            .background(.ultraThinMaterial)
+            .environment(\.colorScheme, .dark)
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.white.opacity(0.15), lineWidth: 1))
             .padding(.horizontal, 20)
             Spacer()
         }
@@ -245,54 +324,79 @@ struct RAMView: View {
     @State private var snap = MemoryStats.snapshot()
     @State private var isCleaning = false
     @State private var statusBanner: String? = nil
-    private let ringTrackColor = Color.white.opacity(0.1)
+    private let ringTrackColor = Color.white.opacity(0.08)
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
             ZStack {
-                Circle().stroke(ringTrackColor, lineWidth: 22).frame(width: 230, height: 230).background(.ultraThinMaterial).clipShape(Circle())
-                Circle().trim(from: 0, to: snap.progress).stroke(AngularGradient(gradient: Gradient(colors: [Color(red: 0.25, green: 0.90, blue: 0.98), Color(red: 0.15, green: 0.52, blue: 0.98), Color(red: 0.25, green: 0.90, blue: 0.98)]), center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)), style: StrokeStyle(lineWidth: 22, lineCap: .round))
-                    .frame(width: 230, height: 230).rotationEffect(.degrees(-90)).animation(.easeInOut(duration: 0.6), value: snap.progress)
-                    .shadow(color: Color(red: 0.15, green: 0.52, blue: 0.98).opacity(0.5), radius: 10, x: 0, y: 0)
+                Circle().stroke(ringTrackColor, lineWidth: 24).frame(width: 240, height: 240)
+                
+                Circle().trim(from: 0, to: snap.progress)
+                    .stroke(
+                        AngularGradient(gradient: Gradient(colors: [.cyan, .blue, .purple, .cyan]), center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)),
+                        style: StrokeStyle(lineWidth: 24, lineCap: .round)
+                    )
+                    .frame(width: 240, height: 240)
+                    .rotationEffect(.degrees(-90))
+                    .animation(.easeInOut(duration: 0.8), value: snap.progress)
+                    .shadow(color: .blue.opacity(0.6), radius: 15, x: 0, y: 0)
+                
                 VStack(spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text("\(snap.usedPercentage)").font(.system(size: 56, weight: .bold, design: .rounded)).foregroundColor(.white)
-                        Text("%").font(.system(size: 28, weight: .semibold, design: .rounded)).foregroundColor(.white)
+                        Text("\(snap.usedPercentage)").font(.system(size: 64, weight: .bold, design: .rounded)).foregroundColor(.white)
+                        Text("%").font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundColor(.gray)
                     }
                     Text("RAM Used").font(.system(size: 16, weight: .medium)).foregroundColor(.gray)
                 }
             }
-            Spacer().frame(height: 30)
+            Spacer().frame(height: 40)
+            
             HStack(spacing: 12) {
-                statCard(icon: "cpu", iconColor: .gray, title: "System Free", value: MemorySnapshot.formatMB(snap.systemFreeMB))
-                statCard(icon: "cpu", iconColor: Color(red: 0.20, green: 0.60, blue: 0.98), title: "System Used", value: MemorySnapshot.formatMB(snap.systemUsedMB))
-                statCard(icon: "apple.logo", iconColor: Color(red: 0.48, green: 0.42, blue: 0.96), title: "This App", value: MemorySnapshot.formatMB(snap.appMB))
+                statCard(icon: "cpu", iconColor: .cyan, title: "System Free", value: MemorySnapshot.formatMB(snap.systemFreeMB))
+                statCard(icon: "cpu", iconColor: .blue, title: "System Used", value: MemorySnapshot.formatMB(snap.systemUsedMB))
+                statCard(icon: "apple.logo", iconColor: .purple, title: "This App", value: MemorySnapshot.formatMB(snap.appMB))
             }.padding(.horizontal, 20)
-            Spacer().frame(height: 28)
+            
+            Spacer().frame(height: 30)
+            
             Button { cleanMemory() } label: {
-                HStack(spacing: 10) {
-                    if isCleaning { ProgressView().tint(.white) } else { Image(systemName: "paintbrush.pointed.fill").font(.system(size: 18, weight: .semibold)) }
-                    Text(isCleaning ? "Очистка..." : "Очистить кэш Safari").font(.system(size: 17, weight: .semibold))
-                }.foregroundColor(.white).frame(maxWidth: .infinity).frame(height: 56)
-                .background(LinearGradient(colors: [Color(red: 0.22, green: 0.65, blue: 0.99), Color(red: 0.14, green: 0.48, blue: 0.96)], startPoint: .leading, endPoint: .trailing))
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }.disabled(isCleaning).padding(.horizontal, 20)
-            if let statusBanner { Text(statusBanner).font(.footnote).foregroundColor(.blue).padding(.top, 12) }
+                HStack(spacing: 12) {
+                    if isCleaning { ProgressView().tint(.white) } else { Image(systemName: "paintbrush.pointed.fill").font(.system(size: 20, weight: .semibold)) }
+                    Text(isCleaning ? "Очистка..." : "Очистить кэш Safari").font(.system(size: 18, weight: .semibold))
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 60)
+                .background(LinearGradient(colors: [Color.blue, Color.purple], startPoint: .leading, endPoint: .trailing))
+                .clipShape(Capsule())
+                .shadow(color: .blue.opacity(0.4), radius: 15, x: 0, y: 8)
+            }
+            .disabled(isCleaning)
+            .padding(.horizontal, 20)
+            
+            if let statusBanner {
+                Text(statusBanner).font(.footnote).foregroundColor(.cyan).padding(.top, 16).transition(.opacity)
+            }
             Spacer()
         }.onAppear { snap = MemoryStats.snapshot() }
     }
 
     private func statCard(icon: String, iconColor: Color, title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 22, weight: .medium)).foregroundColor(iconColor)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 12, weight: .medium)).foregroundColor(.gray).lineLimit(1)
-                Text(value).font(.system(size: 18, weight: .bold, design: .rounded)).foregroundColor(.white).minimumScaleFactor(0.8).lineLimit(1)
+        VStack(alignment: .leading, spacing: 12) {
+            Image(systemName: icon).font(.system(size: 24, weight: .medium)).foregroundColor(iconColor)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title).font(.system(size: 13, weight: .medium)).foregroundColor(.gray).lineLimit(1)
+                Text(value).font(.system(size: 20, weight: .bold, design: .rounded)).foregroundColor(.white).minimumScaleFactor(0.8).lineLimit(1)
             }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 16).padding(.horizontal, 14)
-        .background(.ultraThinMaterial).environment(\.colorScheme, .dark).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 18)
+        .padding(.horizontal, 16)
+        .background(.ultraThinMaterial)
+        .environment(\.colorScheme, .dark)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
     }
 
     private func cleanMemory() {
@@ -323,45 +427,57 @@ struct NetworkTestView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                VStack(spacing: 20) {
+            VStack(spacing: 24) {
+                VStack(spacing: 24) {
                     if let grade = grade {
-                        Text(grade).font(.system(size: 70, weight: .black)).foregroundColor(gradeColor).shadow(color: gradeColor.opacity(0.5), radius: 10)
+                        Text(grade).font(.system(size: 80, weight: .black)).foregroundColor(gradeColor).shadow(color: gradeColor.opacity(0.6), radius: 15)
                     } else {
-                        Image(systemName: "waveform.path.ecg").font(.system(size: 50)).foregroundColor(.gray.opacity(0.5)).padding(.vertical, 10)
+                        Image(systemName: "waveform.path.ecg").font(.system(size: 60)).foregroundColor(.gray.opacity(0.4)).padding(.vertical, 10)
                     }
 
                     HStack(spacing: 20) {
-                        VStack { Text("Idle").font(.caption).foregroundColor(.gray); Text(idlePing != nil ? String(format: "%.0f ms", idlePing!) : "--").font(.system(size: 18, weight: .bold)).foregroundColor(.white) }
-                        VStack { Text("Load").font(.caption).foregroundColor(.gray); Text(loadPing != nil ? String(format: "%.0f ms", loadPing!) : "--").font(.system(size: 18, weight: .bold)).foregroundColor(.white) }
-                        VStack { Text("Speed").font(.caption).foregroundColor(.gray); Text(downloadSpeed != nil ? String(format: "%.1f Mbps", downloadSpeed!) : "--").font(.system(size: 18, weight: .bold)).foregroundColor(.white) }
+                        VStack { Text("Idle").font(.caption).foregroundColor(.gray); Text(idlePing != nil ? String(format: "%.0f ms", idlePing!) : "--").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundColor(.white) }
+                        VStack { Text("Load").font(.caption).foregroundColor(.gray); Text(loadPing != nil ? String(format: "%.0f ms", loadPing!) : "--").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundColor(.white) }
+                        VStack { Text("Speed").font(.caption).foregroundColor(.gray); Text(downloadSpeed != nil ? String(format: "%.1f Mbps", downloadSpeed!) : "--").font(.system(size: 20, weight: .bold, design: .rounded)).foregroundColor(.white) }
                     }.padding(.vertical, 10)
 
                     Button { runBufferbloatTest() } label: {
                         HStack {
-                            if isTesting { ProgressView().tint(.white); Text("Testing...").font(.system(size: 16, weight: .bold)) }
-                            else { Image(systemName: "bolt.fill"); Text("Start Test").font(.system(size: 16, weight: .bold)) }
-                        }.foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 14).background(Color.blue).clipShape(Capsule())
+                            if isTesting { ProgressView().tint(.white); Text("Testing...").font(.system(size: 17, weight: .bold)) }
+                            else { Image(systemName: "bolt.fill"); Text("Start Test").font(.system(size: 17, weight: .bold)) }
+                        }
+                        .foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 16)
+                        .background(LinearGradient(colors: [.blue, .purple], startPoint: .leading, endPoint: .trailing))
+                        .clipShape(Capsule())
                     }.disabled(isTesting)
                 }
-                .padding(24).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1)).padding(.horizontal, 20)
+                .padding(28)
+                .background(.ultraThinMaterial)
+                .environment(\.colorScheme, .dark)
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
+                .padding(.horizontal, 20)
                 
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Высокий пинг?").font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                    Text("Если пинг в игре внезапно вырос, попробуйте сбросить настройки сети. Это не удалит ваши данные, но очистит сетевые кэши iOS.").font(.system(size: 13)).foregroundColor(.gray).lineSpacing(2)
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Высокий пинг?").font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                    Text("Если пинг в игре внезапно вырос, попробуйте сбросить настройки сети. Это не удалит ваши данные, но очистит сетевые кэши iOS.").font(.system(size: 14)).foregroundColor(.gray).lineSpacing(3)
                     
                     Button {
                         openNetworkReset()
                     } label: {
                         HStack {
                             Image(systemName: "arrow.triangle.2.circlepath")
-                            Text("Сбросить настройки сети").font(.system(size: 15, weight: .semibold))
-                        }.foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 12).background(Color.red.opacity(0.8)).clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
+                            Text("Сбросить настройки сети").font(.system(size: 16, weight: .semibold))
+                        }.foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 14).background(Color.red.opacity(0.8)).clipShape(Capsule())
+                    }.padding(.top, 10)
                 }
-                .padding(20).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1)).padding(.horizontal, 20)
+                .padding(24)
+                .background(.ultraThinMaterial)
+                .environment(\.colorScheme, .dark)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
+                .padding(.horizontal, 20)
+                
                 Spacer().frame(height: 20)
             }
         }
@@ -419,26 +535,38 @@ struct PUBGView: View {
     }
 
     private func stepCard(stepNumber: String, title: String, description: String, imageName: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                Text(stepNumber).font(.system(size: 14, weight: .bold)).foregroundColor(.white).frame(width: 28, height: 28).background(Color.blue).clipShape(Circle())
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.system(size: 16, weight: .bold)).foregroundColor(.white)
-                    Text(description).font(.system(size: 14)).foregroundColor(.gray).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 16) {
+                Text(stepNumber)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 32, height: 32)
+                    .background(LinearGradient(colors: [.cyan, .blue], startPoint: .top, endPoint: .bottom))
+                    .clipShape(Circle())
+                    .shadow(color: .blue.opacity(0.4), radius: 5)
+                
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(.system(size: 18, weight: .bold)).foregroundColor(.white)
+                    Text(description).font(.system(size: 15)).foregroundColor(.gray).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
                 }
             }
             ZStack {
-                RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.3)).frame(maxWidth: .infinity, minHeight: 180, maxHeight: 180)
+                RoundedRectangle(cornerRadius: 16).fill(Color.black.opacity(0.2)).frame(maxWidth: .infinity, minHeight: 180, maxHeight: 180)
                 if UIImage(named: imageName) != nil {
                     Image(imageName).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 180)
-                        .clipShape(RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.2), lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.2), lineWidth: 1))
                         .onTapGesture { selectedImage = ImageItem(name: imageName) }
                 } else {
                     VStack(spacing: 8) { Image(systemName: "photo").font(.system(size: 30)).foregroundColor(.gray); Text("Нет скриншота").font(.system(size: 12)).foregroundColor(.gray) }
                 }
             }.padding(.top, 4)
-        }.padding(18).background(.ultraThinMaterial).environment(\.colorScheme, .dark)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1)).padding(.horizontal, 20)
+        }
+        .padding(20)
+        .background(.ultraThinMaterial)
+        .environment(\.colorScheme, .dark)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
+        .padding(.horizontal, 20)
     }
 }
 
@@ -447,26 +575,30 @@ struct SystemInfoView: View {
     @State private var info = MemoryStats.getDeviceInfo()
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 20) {
                 infoSection(title: "Устройство", items: [("Модель (ID)", info.modelIdentifier, "iphone"), ("Система", "\(info.systemName) \(info.systemVersion)", "gear"), ("Время работы", info.uptime, "clock"), ("Заряд батареи", info.batteryLevel, "battery.75")])
                 infoSection(title: "Память и процессор", items: [("Всего ОЗУ", info.totalRAM, "memorychip"), ("Ядер процессора", "\(info.processorCount)", "cpu"), ("Всего памяти", info.totalStorage, "internaldrive"), ("Свободно на диске", info.freeStorage, "externaldrive")])
             }.padding(20)
         }.onAppear { info = MemoryStats.getDeviceInfo() }
     }
     private func infoSection(title: String, items: [(String, String, String)]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.system(size: 14, weight: .semibold)).foregroundColor(.gray).padding(.leading, 4)
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(.gray).padding(.leading, 4)
             VStack(spacing: 0) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    HStack(spacing: 12) {
-                        Image(systemName: item.2).font(.system(size: 16)).foregroundColor(.blue).frame(width: 24)
-                        Text(item.0).font(.system(size: 15)).foregroundColor(.white)
+                    HStack(spacing: 16) {
+                        Image(systemName: item.2).font(.system(size: 18)).foregroundColor(.cyan).frame(width: 28)
+                        Text(item.0).font(.system(size: 16)).foregroundColor(.white)
                         Spacer()
-                        Text(item.1).font(.system(size: 15, weight: .semibold, design: .rounded)).foregroundColor(.gray)
-                    }.padding(.vertical, 14).padding(.horizontal, 16)
-                    if index < items.count - 1 { Divider().background(Color.white.opacity(0.1)).padding(.leading, 52) }
+                        Text(item.1).font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundColor(.gray)
+                    }.padding(.vertical, 16).padding(.horizontal, 20)
+                    if index < items.count - 1 { Divider().background(Color.white.opacity(0.1)).padding(.leading, 64) }
                 }
-            }.background(.ultraThinMaterial).environment(\.colorScheme, .dark).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)).overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
+            }
+            .background(.ultraThinMaterial)
+            .environment(\.colorScheme, .dark)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.1), lineWidth: 1))
         }
     }
 }
@@ -488,7 +620,7 @@ struct FullScreenImageView: View {
                 .simultaneousGesture(DragGesture().onChanged { value in if scale > 1.0 { offset = CGSize(width: lastOffset.width + value.translation.width, height: lastOffset.height + value.translation.height) } }.onEnded { _ in lastOffset = offset })
                 .onTapGesture(count: 2) { withAnimation { scale = 1.0; offset = .zero; lastOffset = .zero } }
             VStack {
-                HStack { Spacer(); Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 32)).foregroundColor(.white.opacity(0.8)).padding() } }
+                HStack { Spacer(); Button { dismiss() } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 36)).foregroundColor(.white.opacity(0.8)).padding() } }
                 Spacer()
             }
         }
