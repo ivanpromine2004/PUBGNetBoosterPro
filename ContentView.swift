@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import WebKit
 
-// MARK: - ГЛАВНЫЙ ЭКРАН (Точка входа)
+// MARK: - ГЛАВНЫЙ ЭКРАН
 struct ContentView: View {
     @AppStorage("isActivated") var isActivated: Bool = false
     
@@ -19,7 +19,7 @@ struct ContentView: View {
     }
 }
 
-// MARK: - ЭКРАН АКТИВАЦИИ (Блокировка)
+// MARK: - ЭКРАН АКТИВАЦИИ
 struct ActivationView: View {
     @AppStorage("isActivated") var isActivated: Bool = false
     
@@ -32,7 +32,6 @@ struct ActivationView: View {
 
     var body: some View {
         ZStack {
-            // Фон
             ZStack {
                 Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
                 Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
@@ -57,7 +56,6 @@ struct ActivationView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
                 
-                // Поле ввода ключа
                 TextField("XXXX-XXXX-XXXX", text: $licenseKey)
                     .textFieldStyle(PlainTextFieldStyle())
                     .padding()
@@ -72,7 +70,6 @@ struct ActivationView: View {
                     )
                     .padding(.horizontal, 30)
                 
-                // Кнопка активации
                 Button {
                     activateLicense()
                 } label: {
@@ -94,7 +91,6 @@ struct ActivationView: View {
                 
                 Spacer()
                 
-                // Блок с HWID
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Ваш Device ID (HWID)").font(.system(size: 12, weight: .bold)).foregroundColor(.gray)
                     HStack {
@@ -121,7 +117,6 @@ struct ActivationView: View {
         }
     }
     
-    // 👇 ИСПРАВЛЕННАЯ ФУНКЦИЯ (добавлен errorMsg) 👇
     private func activateLicense() {
         if licenseKey.isEmpty {
             errorMessage = "Введите ключ."
@@ -130,6 +125,7 @@ struct ActivationView: View {
         }
         
         isLoading = true
+        // ИСПРАВЛЕНО: добавлен errorMsg
         LicenseManager.shared.validateLicense(key: licenseKey, hwid: deviceID) { success, errorMsg in
             isLoading = false
             if success {
@@ -148,7 +144,6 @@ struct MainAppView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // ФОН
             ZStack {
                 Color(red: 0.02, green: 0.02, blue: 0.04).ignoresSafeArea()
                 Circle().fill(Color(red: 0.1, green: 0.3, blue: 0.8).opacity(0.4)).frame(width: 400, height: 400).blur(radius: 100).offset(x: -100, y: -200)
@@ -172,7 +167,6 @@ struct MainAppView: View {
             }
             .padding(.bottom, 100)
 
-            // НИЖНЕЕ МЕНЮ
             customTabBar.padding(.horizontal, 20).padding(.bottom, 20)
         }
         .preferredColorScheme(.dark)
