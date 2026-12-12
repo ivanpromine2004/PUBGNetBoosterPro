@@ -20,10 +20,20 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.unico.MemoryCleaner
         PRODUCT_NAME: MemoryCleaner
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
-        # 👇 ДОБАВЛЕНА ЭТА СТРОКА ДЛЯ ИКОНКИ
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Отключаем авто-генерацию, чтобы использовать наш кастомный Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+    info:
+      path: Info.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        # Стандартный пустой экран загрузки для iOS
+        UILaunchScreen: {}
+        # 👇 ВОТ ОНО - РАЗРЕШЕНИЕ НА ОВЕРЛЕЙ ПОВЕРХ ДРУГИХ ПРИЛОЖЕНИЙ 👇
+        UIBackgroundModes:
+          - audio
+          - picture-in-picture
