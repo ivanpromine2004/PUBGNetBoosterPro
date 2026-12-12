@@ -3,14 +3,12 @@ import Foundation
 class LicenseManager {
     static let shared = LicenseManager()
     
-    // ID вашего проекта и Web API Key из Firebase
     private let projectID = "memorycleanerauth"
     private let apiKey = "AIzaSyCZ42fQk_icJ_2JoppOir3eAzpr8wj7zto" 
     
     func validateLicense(key: String, hwid: String, completion: @escaping (Bool, String?) -> Void) {
         let cleanKey = key.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         
-        // Ссылка с API-ключом для доступа к Firestore
         let urlString = "https://firestore.googleapis.com/v1/projects/\(projectID)/databases/(default)/documents/licenses/\(cleanKey)?key=\(apiKey)"
         
         guard let url = URL(string: urlString) else {
