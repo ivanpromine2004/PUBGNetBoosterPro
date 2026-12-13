@@ -1,16 +1,12 @@
 import SwiftUI
 import UIKit
-import WebKit
-import AVKit
-import AVFoundation
 import Network
 
 // MARK: - СИСТЕМНЫЙ МОНИТОР
-// FIX: класс помечен @MainActor — все @Published обновляются на главном потоке
 @MainActor
 final class SystemMonitor: ObservableObject {
     @Published var thermalState: ProcessInfo.ThermalState = ProcessInfo.processInfo.thermalState
-    @Published var networkType: String = "Wi-Fi"
+    @Published var networkType: String = "—"
     @Published var memoryUsage: Int = 0
 
     private var timer: Timer?
@@ -22,12 +18,13 @@ final class SystemMonitor: ObservableObject {
 
     func startMonitoring() {
         monitor.pathUpdateHandler = { [weak self] path in
-            // FIX: сначала считаем тип сети вне актора, потом обновляем на MainActor
             let type: String
             if path.usesInterfaceType(.wifi) {
                 type = "Wi-Fi"
             } else if path.usesInterfaceType(.cellular) {
                 type = "LTE/5G"
+            } else if path.status == .satisfied {
+                type = "Ethernet"
             } else {
                 type = "Offline"
             }
@@ -64,194 +61,15 @@ final class SystemMonitor: ObservableObject {
         @unknown default: return .gray
         }
     }
-}
 
-// MARK: - PIP MANAGER (Оверлей)
-// FIX: класс помечен @MainActor — UIHostingController, AVPictureInPictureController,
-// AVAudioSession и т.п. требуют main-actor изоляции в Xcode 16 SDK.
-@MainActor
-final class PipManager: NSObject, ObservableObject {
-    private var pipController: AVPictureInPictureController?
-    private var displayLayer = AVSampleBufferDisplayLayer()
-    private var timer: Timer?
-    private var hostingController: UIHostingController<AnyView>?
-
-    @Published var isPipActive = false
-
-    func startPip(with view: some View) {
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: .mixWithOthers)
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            print("Audio session error: \(error)")
+    var thermalProgress: CGFloat {
+        switch thermalState {
+        case .nominal: return 0.25
+        case .fair: return 0.5
+        case .serious: return 0.75
+        case .critical: return 1.0
+        @unknown default: return 0
         }
-
-        displayLayer.frame = CGRect(x: 0, y: 0, width: 300, height: 300)
-        displayLayer.videoGravity = .resizeAspect
-
-        // FIX: сначала создаём contentSource, потом контроллер — так проще читать и
-        // избегаем длинного выражения, которое могло ломать type-checker в WMO.
-        let contentSource = AVPictureInPictureController.ContentSource(
-            sampleBufferDisplayLayer: displayLayer,
-            playbackDelegate: self
-        )
-        let controller = AVPictureInPictureController(contentSource: contentSource)
-        controller.delegate = self
-        self.pipController = controller
-
-        let host = UIHostingController(rootView: AnyView(view))
-        host.view.frame = CGRect(x: 0, y: 0, width: 300, height: 300)
-        host.view.backgroundColor = .clear
-        self.hostingController = host
-
-        if AVPictureInPictureController.isPictureInPictureSupported() {
-            controller.startPictureInPicture()
-            startRenderLoop()
-        }
-    }
-
-    func stopPip() {
-        pipController?.stopPictureInPicture()
-        timer?.invalidate()
-        timer = nil
-        isPipActive = false
-    }
-
-    private func startRenderLoop() {
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.renderViewToBuffer()
-            }
-        }
-    }
-
-    private func renderViewToBuffer() {
-        guard let host = hostingController?.view else { return }
-
-        let renderer = UIGraphicsImageRenderer(size: host.bounds.size)
-        let image = renderer.image { context in
-            host.layer.render(in: context.cgContext)
-        }
-
-        guard let cgImage = image.cgImage else { return }
-
-        var pixelBuffer: CVPixelBuffer?
-        let attrs = [
-            kCVPixelBufferCGImageCompatibilityKey: kCFBooleanTrue,
-            kCVPixelBufferCGBitmapContextCompatibilityKey: kCFBooleanTrue
-        ] as CFDictionary
-
-        CVPixelBufferCreate(
-            kCFAllocatorDefault,
-            Int(host.bounds.width),
-            Int(host.bounds.height),
-            kCVPixelFormatType_32ARGB,
-            attrs,
-            &pixelBuffer
-        )
-
-        guard let buffer = pixelBuffer else { return }
-
-        CVPixelBufferLockBaseAddress(buffer, [])
-        let context = CGContext(
-            data: CVPixelBufferGetBaseAddress(buffer),
-            width: Int(host.bounds.width),
-            height: Int(host.bounds.height),
-            bitsPerComponent: 8,
-            bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
-        )
-        context?.draw(
-            cgImage,
-            in: CGRect(x: 0, y: 0, width: host.bounds.width, height: host.bounds.height)
-        )
-        CVPixelBufferUnlockBaseAddress(buffer, [])
-
-        var sampleBuffer: CMSampleBuffer?
-        var timingInfo = CMSampleTimingInfo()
-        timingInfo.duration = CMTime(value: 1, timescale: 1)
-        timingInfo.decodeTimeStamp = CMTime(
-            value: CMTimeValue(Date().timeIntervalSince1970 * 1000),
-            timescale: 1000
-        )
-        timingInfo.presentationTimeStamp = timingInfo.decodeTimeStamp
-
-        var formatDescription: CMVideoFormatDescription?
-        CMVideoFormatDescriptionCreateForImageBuffer(
-            allocator: kCFAllocatorDefault,
-            imageBuffer: buffer,
-            formatDescriptionOut: &formatDescription
-        )
-
-        if let format = formatDescription {
-            CMSampleBufferCreateReadyWithImageBuffer(
-                allocator: kCFAllocatorDefault,
-                imageBuffer: buffer,
-                formatDescription: format,
-                sampleTiming: &timingInfo,
-                sampleBufferOut: &sampleBuffer
-            )
-
-            if let sample = sampleBuffer {
-                displayLayer.enqueue(sample)
-            }
-        }
-    }
-}
-
-// FIX: делегаты вынесены в отдельные extension'ы и помечены nonisolated.
-// Работает и когда протокол @MainActor-аннотирован в SDK, и когда нет
-// (в Swift 5 режиме это допустимо с предупреждением, но не ошибкой).
-extension PipManager: AVPictureInPictureControllerDelegate {
-    nonisolated func pictureInPictureControllerDidStartPictureInPicture(
-        _ pictureInPictureController: AVPictureInPictureController
-    ) {
-        Task { @MainActor in
-            self.isPipActive = true
-        }
-    }
-
-    nonisolated func pictureInPictureControllerDidStopPictureInPicture(
-        _ pictureInPictureController: AVPictureInPictureController
-    ) {
-        Task { @MainActor in
-            self.isPipActive = false
-            self.timer?.invalidate()
-            self.timer = nil
-        }
-    }
-}
-
-extension PipManager: AVPictureInPictureSampleBufferPlaybackDelegate {
-    nonisolated func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        setPlaying playing: Bool
-    ) {}
-
-    nonisolated func pictureInPictureControllerTimeRangeForPlayback(
-        _ pictureInPictureController: AVPictureInPictureController
-    ) -> CMTimeRange {
-        CMTimeRange(start: .negativeInfinity, duration: .positiveInfinity)
-    }
-
-    nonisolated func pictureInPictureControllerIsPlaybackPaused(
-        _ pictureInPictureController: AVPictureInPictureController
-    ) -> Bool {
-        false
-    }
-
-    nonisolated func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        didTransitionToRenderSize newRenderSize: CMVideoDimensions
-    ) {}
-
-    nonisolated func pictureInPictureController(
-        _ pictureInPictureController: AVPictureInPictureController,
-        skipByInterval skipInterval: CMTime,
-        completion completionHandler: @escaping () -> Void
-    ) {
-        completionHandler()
     }
 }
 
@@ -358,7 +176,8 @@ struct ActivationView: View {
                         if isLoading {
                             ProgressView().tint(.white)
                         } else {
-                            Text("Активировать").font(.system(size: 18, weight: .bold))
+                            Text("Активировать")
+                                .font(.system(size: 18, weight: .bold))
                         }
                     }
                     .foregroundColor(.white)
@@ -442,7 +261,6 @@ struct ActivationView: View {
 struct MainAppView: View {
     @State private var selectedTab: AppTab = .ram
     @State private var isMenuOpen: Bool = false
-    @StateObject private var pipManager = PipManager()
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -457,7 +275,7 @@ struct MainAppView: View {
                 case .info:     SystemInfoView()
                 case .config:   ConfigView()
                 case .adapter:  AdapterView()
-                case .graphics: GraphicsView(pipManager: pipManager)
+                case .graphics: GraphicsView()
                 }
             }
             .disabled(isMenuOpen)
@@ -581,7 +399,7 @@ struct MainAppView: View {
 
             Spacer()
 
-            Text("v2.6 (PiP)")
+            Text("v2.7")
                 .font(.caption)
                 .foregroundColor(.gray.opacity(0.6))
                 .padding(.horizontal, 20)
@@ -616,7 +434,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .ram:      return "Memory"
         case .net:      return "Network"
-        case .graphics: return "Graphics Overlay"
+        case .graphics: return "System Monitor"
         case .pubg:     return "PUBG"
         case .info:     return "System Info"
         case .config:   return "Config"
@@ -637,158 +455,260 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
 }
 
-// MARK: - Вкладка Graphics (Оверлей)
+// MARK: - Вкладка Graphics (только системные графики, без PiP)
 struct GraphicsView: View {
     @StateObject private var monitor = SystemMonitor()
-    @ObservedObject var pipManager: PipManager
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 24) {
-
-                // Карточка статуса
-                VStack(spacing: 20) {
-                    Image(systemName: "gauge.with.dots.needle.67percent")
-                        .font(.system(size: 50))
-                        .foregroundStyle(LinearGradient(
-                            colors: [.cyan, .blue],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ))
-
-                    Text("System Overlay")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(.white)
-
-                    Text("Запустите оверлей, сверните приложение и откройте PUBG. Вы увидите плавающую плашку с температурой телефона, сетью и памятью.")
-                        .font(.system(size: 14))
-                        .foregroundColor(.gray)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 20)
-
-                    if pipManager.isPipActive {
-                        Button {
-                            pipManager.stopPip()
-                        } label: {
-                            Text("Остановить оверлей")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 55)
-                                .background(Color.red.opacity(0.8))
-                                .clipShape(Capsule())
-                        }
-                        .padding(.horizontal, 20)
-                    } else {
-                        Button {
-                            pipManager.startPip(with: OverlayView(monitor: monitor))
-                        } label: {
-                            Text("Запустить оверлей")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 55)
-                                .background(LinearGradient(
-                                    colors: [Color.blue, Color.purple],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                ))
-                                .clipShape(Capsule())
-                        }
-                        .padding(.horizontal, 20)
-                    }
-                }
-                .padding(24)
-                .background(.ultraThinMaterial)
-                .environment(\.colorScheme, .dark)
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
-                )
-                .padding(.horizontal, 20)
-
-                // Живые графики
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Live Stats (в приложении)")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.white)
-
-                    HStack {
-                        Circle().fill(monitor.thermalColor).frame(width: 12, height: 12)
-                        Text("Thermal: \(monitor.thermalString)").foregroundColor(.white)
-                    }
-
-                    HStack {
-                        Image(systemName: "wifi").foregroundColor(.blue)
-                        Text("Network: \(monitor.networkType)").foregroundColor(.white)
-                    }
-
-                    HStack {
-                        Image(systemName: "memorychip").foregroundColor(.purple)
-                        Text("RAM: \(monitor.memoryUsage)%").foregroundColor(.white)
-                    }
-                }
-                .padding(24)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.ultraThinMaterial)
-                .environment(\.colorScheme, .dark)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
-                )
-                .padding(.horizontal, 20)
-
+            VStack(spacing: 20) {
+                header
+                thermalCard
+                memoryCard
+                networkCard
                 Spacer().frame(height: 20)
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "gauge.with.dots.needle.67percent")
+                .font(.system(size: 50))
+                .foregroundStyle(LinearGradient(
+                    colors: [.cyan, .blue],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+
+            Text("System Monitor")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundColor(.white)
+
+            Text("Живые показатели устройства")
+                .font(.system(size: 14))
+                .foregroundColor(.gray)
+        }
+        .padding(.bottom, 10)
+    }
+
+    private var thermalCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Image(systemName: "thermometer.medium")
+                    .font(.system(size: 24))
+                    .foregroundColor(monitor.thermalColor)
+                Text("Температура")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+                Text(monitor.thermalString)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(monitor.thermalColor)
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.1))
+                    Capsule()
+                        .fill(LinearGradient(
+                            colors: [.green, .yellow, .orange, .red],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ))
+                        .frame(width: geo.size.width * monitor.thermalProgress)
+                        .animation(.easeInOut(duration: 0.4), value: monitor.thermalProgress)
+                }
+            }
+            .frame(height: 12)
+        }
+        .padding(24)
+        .background(.ultraThinMaterial)
+        .environment(\.colorScheme, .dark)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.white.opacity(0.1), lineWidth: 1)
+        )
+    }
+
+    private var memoryCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Image(systemName: "memorychip")
+                    .font(.system(size: 24))
+                    .foregroundColor(.purple)
+                Text("RAM")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+                Spacer()
+                Text("\(monitor.memoryUsage)%")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.1))
+                    Capsule()
+                        .fill(LinearGradient(
+                            colors: [.cyan, .purple],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        ))
+                        .frame(width: geo.size.width * CGFloat(monitor.memoryUsage) / 100.0)
+                        .animation(.easeInOut(duration: 0.4), value: monitor.memoryUsage)
+                }
+            }
+            .frame(height: 12)
+        }
+        .padding(24)
+        .background(.ultraThinMaterial)
+        .environment(\.colorScheme, .dark)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.white.opacity(0.1), lineWidth: 1)
+        )
+    }
+
+    private var networkCard: some View {
+        HStack(spacing: 16) {
+            Image(systemName: networkIcon)
+                .font(.system(size: 24))
+                .foregroundColor(.blue)
+                .frame(width: 32)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Сеть")
+                    .font(.system(size: 14))
+                    .foregroundColor(.gray)
+                Text(monitor.networkType)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.white)
+            }
+
+            Spacer()
+
+            Circle()
+                .fill(monitor.networkType == "Offline" ? Color.red : Color.green)
+                .frame(width: 12, height: 12)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .background(.ultraThinMaterial)
+        .environment(\.colorScheme, .dark)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.white.opacity(0.1), lineWidth: 1)
+        )
+    }
+
+    private var networkIcon: String {
+        switch monitor.networkType {
+        case "Wi-Fi":    return "wifi"
+        case "LTE/5G":   return "antenna.radiowaves.left.and.right"
+        case "Ethernet": return "network"
+        default:         return "wifi.slash"
         }
     }
 }
 
-// MARK: - Внешний вид Оверлея (что видно поверх PUBG)
-struct OverlayView: View {
-    @ObservedObject var monitor: SystemMonitor
-
+// MARK: - ЗАГЛУШКИ (замени на свои исходные реализации, если они у тебя есть)
+struct RAMView: View {
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Circle().fill(monitor.thermalColor).frame(width: 12, height: 12)
-                Text(monitor.thermalString)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(.white)
-                Spacer()
-            }
-
-            HStack {
-                Image(systemName: "wifi").foregroundColor(.cyan)
-                Text(monitor.networkType)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.white)
-                Spacer()
-            }
-
-            HStack {
-                Image(systemName: "memorychip").foregroundColor(.purple)
-                Text("\(monitor.memoryUsage)%")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.white)
-                Spacer()
-            }
-        }
-        .padding()
-        .frame(width: 200, height: 150)
-        .background(.ultraThinMaterial)
-        .environment(\.colorScheme, .dark)
-        .clipShape(RoundedRectangle(cornerRadius: 20))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20)
-                .stroke(Color.white.opacity(0.2), lineWidth: 2)
+        PlaceholderView(
+            icon: "memorychip",
+            title: "Memory",
+            message: "Здесь будет очистка памяти.\nЗамени RAMView на свою реализацию."
         )
     }
 }
 
-// ... (Ниже оставь все остальные вьюхи: Adapter, Config, RAM, Network, PUBG, Info, FullScreenImage) ...
-// Они остаются точно такими же, как в прошлом сообщении, — править их не нужно.
-// ВАЖНО: если среди них есть обращения к SystemMonitor / PipManager вне SwiftUI-вью,
-// просто убедись, что вызов идёт с главного потока (внутри View или Task { @MainActor in ... }).
+struct NetworkTestView: View {
+    var body: some View {
+        PlaceholderView(
+            icon: "antenna.radiowaves.left.and.right",
+            title: "Network",
+            message: "Здесь будет тест сети.\nЗамени NetworkTestView на свою реализацию."
+        )
+    }
+}
+
+struct PUBGView: View {
+    var body: some View {
+        PlaceholderView(
+            icon: "gamecontroller.fill",
+            title: "PUBG",
+            message: "Здесь будет настройка PUBG.\nЗамени PUBGView на свою реализацию."
+        )
+    }
+}
+
+struct SystemInfoView: View {
+    var body: some View {
+        PlaceholderView(
+            icon: "info.circle.fill",
+            title: "System Info",
+            message: "Здесь будет информация о системе.\nЗамени SystemInfoView на свою реализацию."
+        )
+    }
+}
+
+struct ConfigView: View {
+    var body: some View {
+        PlaceholderView(
+            icon: "doc.badge.gearshape",
+            title: "Config",
+            message: "Здесь будет конфигурация.\nЗамени ConfigView на свою реализацию."
+        )
+    }
+}
+
+struct AdapterView: View {
+    var body: some View {
+        PlaceholderView(
+            icon: "wifi.router.fill",
+            title: "Wi-Fi Setup",
+            message: "Здесь будет настройка Wi-Fi.\nЗамени AdapterView на свою реализацию."
+        )
+    }
+}
+
+// MARK: - УНИВЕРСАЛЬНАЯ ЗАГЛУШКА
+struct PlaceholderView: View {
+    let icon: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+
+            Image(systemName: icon)
+                .font(.system(size: 60))
+                .foregroundStyle(LinearGradient(
+                    colors: [.cyan, .blue],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+
+            Text(title)
+                .font(.system(size: 24, weight: .bold))
+                .foregroundColor(.white)
+
+            Text(message)
+                .font(.system(size: 14))
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+
+            Spacer()
+        }
+    }
+}
