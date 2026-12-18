@@ -78,19 +78,19 @@ class PipManager: NSObject, ObservableObject, AVPictureInPictureControllerDelega
             playbackDelegate: self
         )
         
-        if let controller = AVPictureInPictureController(contentSource: contentSource) {
-            self.pipController = controller
-            self.pipController?.delegate = self
-            
-            let host = UIHostingController(rootView: AnyView(view))
-            host.view.frame = CGRect(x: 0, y: 0, width: 300, height: 300)
-            host.view.backgroundColor = .clear
-            self.hostingController = host
-            
-            if AVPictureInPictureController.isPictureInPictureSupported() {
-                pipController?.startPictureInPicture()
-                startRenderLoop()
-            }
+        // ИСПРАВЛЕНО: контроллер создаётся напрямую (без if let)
+        let controller = AVPictureInPictureController(contentSource: contentSource)
+        self.pipController = controller
+        controller.delegate = self
+        
+        let host = UIHostingController(rootView: AnyView(view))
+        host.view.frame = CGRect(x: 0, y: 0, width: 300, height: 300)
+        host.view.backgroundColor = .clear
+        self.hostingController = host
+        
+        if AVPictureInPictureController.isPictureInPictureSupported() {
+            controller.startPictureInPicture()
+            startRenderLoop()
         }
     }
     
