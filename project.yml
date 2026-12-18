@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.unico
   deploymentTarget:
     iOS: "16.0"
+
 targets:
   MemoryCleaner:
     type: application
@@ -13,6 +14,7 @@ targets:
           - README.md
           - project.yml
           - ".github/**"
+          - ".git/**"
           - "build/**"
           - "Payload/**"
           - "*.ipa"
@@ -24,16 +26,13 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "5.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # Отключаем авто-генерацию, чтобы использовать наш кастомный Info.plist
         GENERATE_INFOPLIST_FILE: NO
     info:
       path: Info.plist
       properties:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
-        # Стандартный пустой экран загрузки для iOS
         UILaunchScreen: {}
-        # 👇 ВОТ ОНО - РАЗРЕШЕНИЕ НА ОВЕРЛЕЙ ПОВЕРХ ДРУГИХ ПРИЛОЖЕНИЙ 👇
         UIBackgroundModes:
           - audio
           - picture-in-picture
